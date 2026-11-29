@@ -452,7 +452,12 @@ def load_items(api, need_ids, now=None):
 
 
 def commodities(rows, watched, info):
-    """Commodity rows only (plus watch-list items, which are hand-checked commodities)."""
+    """Commodity rows only (plus watch-list items, which are hand-checked commodities).
+
+    Watch-list prices may come from the item-auction snapshot (per-stack buyout) or
+    the /commodities snapshot (unit_price); summarize already merges both. An item
+    that is only listed as a buyout auction is still kept when it is on the watch list.
+    """
     return {i: r for i, r in rows.items()
             if (info.get(i, {}).get("c") in COMMODITY_CLASSES) or i in watched or i in EXTRA_COMMODITY_IDS}
 

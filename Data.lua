@@ -1,5 +1,5 @@
 -- CommodityTicker: default watch lists (commodities only). Item IDs checked against the
--- Americas Normal Horde auction house and Wowhead/GameMaps Forever item pages (11 Nov 2026; charms 12 Nov 2026; ores and Arcane Crystal 14 Nov 2026; elemental reagents 22 Nov 2026; power crystals 25 Nov 2026).
+-- Americas Normal Horde auction house and Wowhead/GameMaps Forever item pages (11 Nov 2026; charms 12 Nov 2026; ores and Arcane Crystal 14 Nov 2026; elemental reagents 22 Nov 2026; power crystals 25 Nov 2026; Nostro's Compendium 29 Nov 2026).
 local _, ns = ...
 
 ns.LISTS = {
@@ -83,5 +83,13 @@ ns.LISTS = {
     { id = 248822, name = "Death Lotus" },     -- new in Forever, not listed yet on 11 Nov
     { id = 248821, name = "Demonsage" },       -- new in Forever, not listed yet on 11 Nov
     { id = 248823, name = "Marefoil" },        -- new in Forever, not listed yet on 11 Nov
+    -- Nostro's Compendium of Dragon Slaying (29 Nov 2026). Verified against Blizzard's
+    -- static-forever-us item API: item 18401, Epic, item class Quest (12), Unique,
+    -- requires 60, Warrior/Paladin, not stackable. Listed on the Americas Normal Horde
+    -- auction house as item auctions (buyout), not on /commodities. The feed includes
+    -- it because it is on this watch list, and takes the price from the item-auction
+    -- snapshot. History starts at the first snapshot after it is added; earlier points
+    -- are not invented.
+    { id = 18401,  name = "Nostro's Compendium of Dragon Slaying" },
   },
 }
