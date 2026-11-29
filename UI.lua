@@ -1467,6 +1467,39 @@ function UI:Rebuild()
   if ns.EditMode and ns.EditMode.UpdateDialog then ns.EditMode:UpdateDialog() end
 end
 
+-- Newest recorded / feed timestamp only. Does not call Quote or Auctionator.
+local function newestRecorded(entries)
+  local newest
+  local feed = CT:Feed()
+  local items = CT:Market().items
+  for _, e in ipairs(entries or {}) do
+    local o = items[e.id]
+    local t = o and (o.t or o.nt)
+    if feed and feed.items and feed.items[e.id] and feed.updated then
+      if not t or feed.updated > t then t = feed.updated end
+    end
+    if t and (not newest or t > newest) then newest = t end
+  end
+  return newest
+end
+
+function Bar:UpdateAges()
+  local c = self:Cfg()
+  if not c then return end
+  if not (c.shown or UI:IsEditing()) then return end
+  local newest = newestRecorded(CT:Watched(self.index))
+  self.age:SetText(newest and CT.Age(newest) or "no data")
+end
+
+-- 2.9.2: the 20-second timer only updates age labels and the Load feed button.
+function UI:UpdateAges()
+  if not self.ready then return end
+  for _, b in ipairs(self.bars) do
+    if b.active then b:UpdateAges() end
+  end
+  self:UpdateReloadButton()
+end
+
 -- Rotate mode: one item with icon, name, price, trend, sparkline and BAG / BANK / VALUE.
 function Bar:ShowRot(i)
   local part = self.parts and self.parts[i]

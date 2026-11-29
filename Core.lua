@@ -43,7 +43,7 @@ local DEFAULTS = {
   graphRange = 14,     -- lookup graph time window in days (1, 3, 7, 14 or 30)
   point = { "TOP", "TOP", 0, -95 }, -- below the top-centre HUD widgets, above error text and zone text
 }
-CT.VERSION = "2.9.1"
+CT.VERSION = "2.9.2"
 CT.DEFAULT_POINT = { "TOP", "TOP", 0, -95 }
 CT.OLD_DEFAULT_POINT = { "TOP", "TOP", 0, -4 }  -- 2.0.0 and HerbTicker: covered top-of-screen text
 
@@ -582,15 +582,27 @@ function CT:AddPoint(id, t, price, qty, src)
     h[#h + 1] = { t = t, p = price, q = qty, s = src }
     if last and last.t > t then table.sort(h, function(a, b) return a.t < b.t end) end
   end
+  self:InvalidateSeriesCache(id)
   -- 2.9.0: do not downsample here. trimHistory runs at login, logout, and after a
   -- batched Auctionator import, so posting auctions does not hitch on every point.
 end
 
 -- Feed history points for one item (from the compact "h" string the script writes).
+function CT:InvalidateSeriesCache(id)
+  if not id then
+    self._seriesCache, self._feedPointsCache = nil, nil
+    return
+  end
+  if self._seriesCache then self._seriesCache[id] = nil end
+  if self._feedPointsCache then self._feedPointsCache[id] = nil end
+end
+
 function CT:FeedPoints(id)
   local feed = self:Feed()
   local f = feed and feed.items[id]
   if not f then return {} end
+  local cache = self._feedPointsCache
+  if cache and cache.updated == feed.updated and cache[id] then return cache[id] end
   local out = {}
   if type(f.h) == "string" then
     for dt, p, q in f.h:gmatch("(%d+):(%d+):(%d*)") do
@@ -603,12 +615,18 @@ function CT:FeedPoints(id)
     if not have then out[#out + 1] = { t = feed.updated, p = f.min, q = f.qty, s = "feed" } end
   end
   table.sort(out, function(a, b) return a.t < b.t end)
+  if not cache or cache.updated ~= feed.updated then
+    cache = { updated = feed.updated }
+    self._feedPointsCache = cache
+  end
+  cache[id] = out
   return out
 end
 
 -- Copy the loaded feed's points into saved history for items you watch or track,
 -- so they outlive the feed file's short window.
 function CT:TrimAllHistory()
+  self:InvalidateSeriesCache()
   if not (self.db and self.db.markets) then return end
   local now = time()
   for _, m in pairs(self.db.markets) do
@@ -634,15 +652,29 @@ end
 -- All real points for an item, oldest first: saved AH/feed history plus the
 -- loaded feed's points. Nothing is interpolated or invented.
 function CT:Series(id)
+  local hist = self:Market().hist[id]
+  local last = hist and hist[#hist]
+  local feed = self:Feed()
+  local token = table.concat({
+    tostring(feed and feed.updated or 0),
+    tostring(hist and #hist or 0),
+    tostring(last and last.t or 0),
+    tostring(last and last.p or 0),
+    tostring(last and last.s or ""),
+  }, ":")
+  local cache = self._seriesCache
+  if cache and cache[id] and cache[id].token == token then return cache[id].pts end
   local out, seen = {}, {}
   local function add(p)
     local key = p.t .. ":" .. ((p.s == "feed") and "f" or "a")
     if not seen[key] and p.p and p.p > 0 then seen[key] = true; out[#out + 1] = p end
   end
-  for _, p in ipairs(self:Market().hist[id] or {}) do add(p) end
+  for _, p in ipairs(hist or {}) do add(p) end
   for _, p in ipairs(self:FeedPoints(id)) do add(p) end
   table.sort(out, function(a, b) return a.t < b.t end)
   trimHistory(out, time())
+  self._seriesCache = cache or {}
+  self._seriesCache[id] = { token = token, pts = out }
   return out
 end
 
@@ -905,6 +937,7 @@ function CT:LoadFeedFromDisk()
         missingAll = false
         local after = self:RawFeed()
         if after and after ~= before then
+          self:InvalidateSeriesCache()
           self:Refresh()
           local same = before
             and tonumber(after.fetched) == tonumber(before.fetched)
@@ -1011,18 +1044,37 @@ function CT:TSMPrice(id)
   return nil
 end
 
+-- Cache Auctionator reads only for the current UI rebuild / import pass, so one
+-- Refresh does not call the API several times per item. Direct Quote calls
+-- (tests, slash, lookup) still hit the API fresh.
+function CT:BeginPricePass()
+  self._atrPass = {}
+end
+
+function CT:EndPricePass()
+  self._atrPass = nil
+end
+
 function CT:AuctionatorPrice(id)
   if not self:UseAuctionator() then return nil end
+  local pass = self._atrPass
+  if pass and pass[id] ~= nil then
+    return pass[id] or nil
+  end
   local api = _G.Auctionator and Auctionator.API and Auctionator.API.v1
   if not api or not api.GetAuctionPriceByItemID then return nil end
   local ok, price = pcall(api.GetAuctionPriceByItemID, "CommodityTicker", id)
-  if not ok or type(price) ~= "number" or price <= 0 then return nil end
-  local t
-  if api.GetAuctionAgeByItemID then
-    local ok2, days = pcall(api.GetAuctionAgeByItemID, "CommodityTicker", id)
-    if ok2 and type(days) == "number" then t = time() - days * 86400 end
+  local q
+  if ok and type(price) == "number" and price > 0 then
+    local t
+    if api.GetAuctionAgeByItemID then
+      local ok2, days = pcall(api.GetAuctionAgeByItemID, "CommodityTicker", id)
+      if ok2 and type(days) == "number" then t = time() - days * 86400 end
+    end
+    q = { price = price, t = t, src = "auctionator" }
   end
-  return { price = price, t = t, src = "auctionator" }
+  if pass then pass[id] = q or false end
+  return q
 end
 
 -- Cheap fallback used by older callers: TSM, then Auctionator.
@@ -1369,6 +1421,7 @@ function CT:StartAuctionatorImport(reason)
   local ids = {}
   for _, e in ipairs(self:Watched()) do ids[#ids + 1] = e.id end
   if #ids == 0 then return end
+  self:BeginPricePass()
   self.importQueue = ids
   self.importIndex = 1
   self.importReason = reason
@@ -1389,6 +1442,7 @@ function CT:ImportAuctionatorSlice()
     return
   end
   self.importQueue, self.importIndex, self.importReason = nil, nil, nil
+  self:EndPricePass()
   self:TrimAllHistory()
   self:Refresh()
 end
@@ -1407,6 +1461,7 @@ function CT:SetUseAuctionator(on)
   local s = self.db and self.db.settings
   if not s then return end
   s.useAuctionator = on and true or false
+  self:EndPricePass()
   CT.Print("Auctionator prices " .. (s.useAuctionator and "|cff20ff20on|r" or "|cffff4040off|r"))
   self:Refresh()
 end
@@ -1607,7 +1662,9 @@ ev:SetScript("OnEvent", function(_, event, ...)
     CT:MergeFeedHistory()
     CT:RegisterShare()
     if ns.UI then ns.UI:Init() end
-    C_Timer.NewTicker(20, function() CT:Refresh() end) -- keeps ages ("5m", "2h") current
+    -- 2.9.2: only refresh age labels here. A full Refresh rebuilt every sparkline
+    -- and re-read Auctionator for every watched item, which spiked CPU about every 20s.
+    C_Timer.NewTicker(20, function() CT:TickDisplay() end)
     C_Timer.After(8, function() CT:ShareSnapshot() end)
     C_Timer.After(1, function() CT:ScheduleAuctionatorImport("login") end)
   elseif event == "PLAYER_LOGOUT" then
@@ -1650,10 +1707,60 @@ ev:SetScript("OnEvent", function(_, event, ...)
   end
 end)
 
+local function cpuMark(key, started)
+  CT.cpu = CT.cpu or {}
+  local ms
+  if started and debugprofilestop then
+    ms = debugprofilestop()
+  end
+  CT.cpu[key] = ms or 0
+  CT.cpu[key .. "At"] = GetTime and GetTime() or time()
+  CT.cpu[key .. "N"] = (CT.cpu[key .. "N"] or 0) + 1
+end
+
 function CT:Refresh()
+  if debugprofilestart then debugprofilestart() end
+  self:BeginPricePass()
   if ns.UI and ns.UI.ready then ns.UI:Rebuild() end
   if ns.Lookup and ns.Lookup.Update then ns.Lookup:Update() end
   if ns.Farm and ns.Farm.OnDataChanged then ns.Farm:OnDataChanged() end
+  self:EndPricePass()
+  cpuMark("refresh", true)
+end
+
+-- Cheap 20-second tick: update "5m ago" and the Load feed button only.
+-- Does not rebuild tapes, sparklines, lookup graphs, Best farm, or settings,
+-- and does not call Auctionator.
+function CT:TickDisplay()
+  if debugprofilestart then debugprofilestart() end
+  if ns.UI and ns.UI.UpdateAges then ns.UI:UpdateAges() end
+  cpuMark("tick", true)
+end
+
+function CT:CpuStatus()
+  local c = self.cpu or {}
+  local n, sparks = 0, 0
+  if ns.UI and ns.UI.bars then
+    for _, b in ipairs(ns.UI.bars) do
+      if b.active then
+        n = n + #(b.parts or {})
+        if b.tapes then
+          for _, tape in ipairs(b.tapes) do
+            for _, fs in ipairs(tape.items or {}) do
+              if fs.spark and fs.spark.IsShown and fs.spark:IsShown() then sparks = sparks + 1 end
+            end
+          end
+        end
+      end
+    end
+  end
+  local feed = self:RawFeed()
+  local fn = 0
+  if feed and feed.items then for _ in pairs(feed.items) do fn = fn + 1 end end
+  local watched = self.db and #self:Watched() or 0
+  return format(
+    "cpu: last full refresh %.1f ms (%d) - age tick %.1f ms (%d) - %d watched, %d tape labels, %d sparklines, %d feed items",
+    c.refresh or 0, c.refreshN or 0, c.tick or 0, c.tickN or 0, watched, n, sparks, fn)
 end
 
 ------------------------------------------------------------------------
@@ -1678,6 +1785,7 @@ local HELP = {
   "/commodity scan             - refresh watched prices from Auctionator (does not query the AH)",
   "/commodity auto on||off      - use Auctionator prices (on by default). Also the settings checkbox and the AH badge on the ticker",
   "/commodity interval <min>   - leftover command; live AH auto-refresh was removed in 2.9.0",
+  "/commodity cpu              - last refresh and age-tick timings (for spotting CPU spikes)",
   "/commodity share on||off     - share your AH commodity prices with your guild (on by default, guild only)",
   "/commodity feed on||off      - use Feed.lua from tools/update_feed.py",
   "/commodity arrows on||off    - leftover command; trend is a colour-coded percent only (no ^ / v / - / =)",
@@ -1892,6 +2000,9 @@ function CT:Slash(msg)
   elseif cmd == "clear" then
     self.db.markets[self:MarketKey()] = nil
     CT.Print("forgot saved prices and history for " .. self:MarketKey() .. ".")
+  elseif cmd == "cpu" then
+    CT.Print(self:CpuStatus())
+    return
   elseif cmd == "status" then
     local m = self:Market()
     local nt = 0
