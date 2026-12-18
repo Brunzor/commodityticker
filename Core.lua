@@ -43,7 +43,7 @@ local DEFAULTS = {
   graphRange = 14,     -- lookup graph time window in days (1, 3, 7, 14 or 30)
   point = { "TOP", "TOP", 0, -95 }, -- below the top-centre HUD widgets, above error text and zone text
 }
-CT.VERSION = "3.0.1"
+CT.VERSION = "3.0.2"
 CT.DEFAULT_POINT = { "TOP", "TOP", 0, -95 }
 CT.OLD_DEFAULT_POINT = { "TOP", "TOP", 0, -4 }  -- 2.0.0 and HerbTicker: covered top-of-screen text
 
@@ -695,6 +695,19 @@ end
 function CT.MelStamp(t)
   local clock, day = CT.MelTime(t)
   return day .. " " .. clock
+end
+
+-- Collapse a repeated Melbourne zone ("AEDT AEDT" / "AEST AEST") into one. The clock
+-- from CT.MelTime already ends with the zone, so appending " AEDT" again doubles it
+-- (3.0.0 Terminal did exactly that). Display code runs stamps through this guard.
+function CT.NoRepeatZone(s)
+  if type(s) ~= "string" then return s end
+  local prev
+  repeat
+    prev = s
+    s = s:gsub("(A[E]?[DS]T)%s+%1", "%1")
+  until s == prev
+  return s
 end
 
 -- Shorter axis labels for the lookup graph. Same calendar day: just the time

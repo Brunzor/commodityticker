@@ -63,6 +63,28 @@ end
 
 local DOT_SIZE, HL_SIZE = 4, 7
 
+-- Left inset of the full graph's Y-axis labels, and the gap between them and the plot.
+Graph.Y_LABEL_INSET = 6
+Graph.Y_LABEL_GAP = 8
+
+local function labelWidth(fs)
+  local w = fs.GetStringWidth and fs:GetStringWidth() or 0
+  if type(w) == "number" and w > 0 then return w end
+  local t = tostring(fs.GetText and fs:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return #t * 6.2
+end
+
+-- Size the left padding to the widest Y label so the plotted line always starts to
+-- the right of the labels. Call before the plot width is read for positioning.
+function Graph.FitYAxis(self)
+  if not self.yMax then return end
+  local need = math.ceil(Graph.Y_LABEL_INSET + max(labelWidth(self.yMax), labelWidth(self.yMin)) + Graph.Y_LABEL_GAP)
+  self.padL = max(need, 46)
+  self.plot:ClearAllPoints()
+  self.plot:SetPoint("TOPLEFT", self, "TOPLEFT", self.padL, -self.padT)
+  self.plot:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.padR, self.padB)
+end
+
 -- Invisible layer over the plot. Mouse motion only where the client allows it,
 -- so clicks and drags still reach the lookup window. OnUpdate runs only while
 -- the cursor is over the chart.
@@ -128,8 +150,14 @@ function Graph.Create(parent, width, height, small, spark)
   g.msg:SetPoint("CENTER")
   g.msg:SetWidth(spark and width or (width - 20))
   if not (small or spark) then
-    g.yMax = g:CreateFontString(nil, "OVERLAY", font); g.yMax:SetPoint("TOPRIGHT", g.plot, "TOPLEFT", -3, 2)
-    g.yMin = g:CreateFontString(nil, "OVERLAY", font); g.yMin:SetPoint("BOTTOMRIGHT", g.plot, "BOTTOMLEFT", -3, -2)
+    -- 3.0.2: Y labels sit INSIDE the graph frame, left-aligned with a fixed inset.
+    -- They used to be right-aligned to the plot's left edge, so long labels such as
+    -- "19g 97s 85c" ran out past the left border of the graph (and of Lookup).
+    g.yLabelInset = Graph.Y_LABEL_INSET
+    g.yMax = g:CreateFontString(nil, "OVERLAY", font); g.yMax:SetPoint("TOPLEFT", g, "TOPLEFT", Graph.Y_LABEL_INSET, -g.padT + 2)
+    g.yMax:SetJustifyH("LEFT")
+    g.yMin = g:CreateFontString(nil, "OVERLAY", font); g.yMin:SetPoint("BOTTOMLEFT", g, "BOTTOMLEFT", Graph.Y_LABEL_INSET, g.padB - 2)
+    g.yMin:SetJustifyH("LEFT")
     g.xMin = g:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); g.xMin:SetPoint("TOPLEFT", g.plot, "BOTTOMLEFT", 0, -3)
     g.xMax = g:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); g.xMax:SetPoint("TOPRIGHT", g.plot, "BOTTOMRIGHT", 0, -3)
   end
@@ -262,6 +290,17 @@ function Graph:SetSeries(points, window)
     local pad = max(1, floor(pMax * 0.05))
     pMin, pMax = max(0, pMin - pad), pMax + pad
   end
+  if self.yMax then
+    self.yMax:SetText(CT.TerminalMoney and CT.TerminalMoney(pMax) or CT.PlainMoney(pMax))
+    self.yMin:SetText(CT.TerminalMoney and CT.TerminalMoney(pMin) or CT.PlainMoney(pMin))
+    Graph.FitYAxis(self)
+  end
+  if self.yMax then
+    -- padding changed: re-read the plot size
+    w, h = plot:GetWidth() or 0, plot:GetHeight() or 0
+    if w <= 0 then w = (self:GetWidth() or 0) - self.padL - self.padR end
+    if h <= 0 then h = (self:GetHeight() or 0) - self.padT - self.padB end
+  end
   local function xy(p)
     local x = (n == 1 or tMax == tMin) and (w / 2) or ((p.t - tMin) / (tMax - tMin) * w)
     local y = (p.p - pMin) / (pMax - pMin) * h
@@ -353,8 +392,6 @@ function Graph:SetSeries(points, window)
   end
 
   if self.yMax then
-    self.yMax:SetText(CT.PlainMoney(pMax))
-    self.yMin:SetText(CT.PlainMoney(pMin))
     local sameDay = select(2, CT.MelTime(tMin)) == select(2, CT.MelTime(tMax))
       and select(3, CT.MelTime(tMin)) == select(3, CT.MelTime(tMax))
     self.xMin:SetText(CT.MelAxis(tMin, { timeOnly = sameDay, zone = false }))

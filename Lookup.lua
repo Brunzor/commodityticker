@@ -56,7 +56,7 @@ function Lookup:Create()
 
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("LEFT", logo, "RIGHT", 7, 0)
-  title:SetText("|cff" .. T.hex.title .. "Item Detail|r  |cff" .. T.hex.accent .. "/ lookup|r")
+  title:SetText("|cff" .. T.hex.title .. "CT Lookup|r  |cff" .. T.hex.accent .. "/ item detail|r")
 
   local close = CT.MakeCloseButton(f, function()
     f:Hide()
@@ -87,12 +87,23 @@ function Lookup:Create()
   hint:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
   hint:SetJustifyH("LEFT")
   hint:SetWordWrap(true)
-  hint:SetText("Shift-click, name or item ID. Herbs, ore, bars, cloth, leather and reagents.")
+  hint:SetText("")
+  hint:Hide() -- 3.0.2: helper line removed; the search box carries a placeholder instead
   self.hint = hint
+
+  -- Placeholder inside the empty search box.
+  local ph = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  ph:SetPoint("LEFT", box, "LEFT", 7, 0)
+  ph:SetText("|cff" .. T.hex.dim .. "Item name, ID, or Shift-click...|r")
+  self.placeholder = ph
+  local function syncPlaceholder() if (box:GetText() or "") == "" then ph:Show() else ph:Hide() end end
+  box:HookScript("OnTextChanged", syncPlaceholder)
+  box:HookScript("OnShow", syncPlaceholder)
+  syncPlaceholder()
 
   self.icon = f:CreateTexture(nil, "ARTWORK")
   self.icon:SetSize(28, 28)
-  self.icon:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -12)
+  self.icon:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -12)
 
   self.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
   self.name:SetPoint("TOPLEFT", self.icon, "TOPRIGHT", 8, 2)
@@ -248,6 +259,7 @@ function Lookup:Undock()
   self.dockedTo = nil
   if self.frame then
     self.frame:SetMovable(true)
+    if self.frame.SetClampedToScreen then self.frame:SetClampedToScreen(true) end
     self.frame:ClearAllPoints()
     self.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
   end
@@ -258,9 +270,19 @@ function Lookup:AnchorDocked(anchorFrame)
   if not (self.frame and anchorFrame) then return end
   self.dockedTo = anchorFrame
   self.frame:SetMovable(false)
+  -- Screen clamping can shove a docked panel away from the Terminal's top-right
+  -- corner (e.g. when it would reach past the bottom or right edge). While docked
+  -- the anchor alone decides the position.
+  if self.frame.SetClampedToScreen then self.frame:SetClampedToScreen(false) end
   self.frame:ClearAllPoints()
   self.frame:SetPoint("TOPLEFT", anchorFrame, "TOPRIGHT", 6, 0)
   if self.termBtn then self.termBtn:Hide() end
+end
+
+-- Re-apply the dock anchor (used on every show, so nothing can leave the panel
+-- at a stale standalone position while it is docked).
+function Lookup:ReanchorDocked()
+  if self.dockedTo and self.frame then self:AnchorDocked(self.dockedTo) end
 end
 
 function Lookup:ShowDocked(id, anchorFrame, isCraft)
@@ -269,9 +291,15 @@ function Lookup:ShowDocked(id, anchorFrame, isCraft)
   self.isCraft = isCraft and true or false
   self.statusText = nil
   self:AnchorDocked(anchorFrame)
+  if not self.dockHooked then
+    self.dockHooked = true
+    self.frame:HookScript("OnShow", function() self:ReanchorDocked() end)
+  end
   self.frame:Show()
+  self:AnchorDocked(anchorFrame) -- after Show: OnShow hooks from elsewhere cannot move it
   if self.frame.Raise then self.frame:Raise() end
   self:Update()
+  if self.termBtn and self.dockedTo then self.termBtn:Hide() end
 end
 
 function Lookup:HideIfDocked(anchorFrame)
@@ -302,7 +330,7 @@ function Lookup:ShowHead(hasItem)
     self.icon:Hide()
     self.idText:Hide()
     self.name:ClearAllPoints()
-    self.name:SetPoint("TOPLEFT", self.hint, "BOTTOMLEFT", 0, -12)
+    self.name:SetPoint("TOPLEFT", self.box, "BOTTOMLEFT", 0, -12)
     self.name:SetPoint("RIGHT", self.frame, "RIGHT", -PAD, 0)
     self.trendMark:SetText("")
     self.trendPct:SetText("")
@@ -314,9 +342,9 @@ function Lookup:PlaceExtras(id, q)
   if not self.spread then return end
   local sp = id and CT:Spread(id, q) or nil
   if sp then
-    local bits = { "|cff9d9d9dMarket|r " .. CT.Money(sp.market) }
+    local bits = { "|cff9d9d9dMarket|r " .. CT.TerminalMoney(sp.market) }
     if sp.abs > 0 then
-      bits[#bits + 1] = "|cff9d9d9dSpread|r " .. CT.Money(sp.abs) .. " (" .. sp.pctLabel .. ")"
+      bits[#bits + 1] = "|cff9d9d9dSpread|r " .. CT.TerminalMoney(sp.abs) .. " (" .. sp.pctLabel .. ")"
     end
     self.spread:SetText(table.concat(bits, "    "))
     self.spread:Show()
@@ -327,7 +355,7 @@ function Lookup:PlaceExtras(id, q)
   local avg = id and CT:DayAverage(id) or nil
   if avg then
     self.dayAvg:SetText(format("|cff9d9d9dDay avg|r %s    |cff9d9d9d%d price%s in the last day|r",
-      CT.Money(avg.price), avg.points, avg.points == 1 and "" or "s"))
+      CT.TerminalMoney(avg.price), avg.points, avg.points == 1 and "" or "s"))
     self.dayAvg:Show()
   else
     self.dayAvg:SetText("")
@@ -354,7 +382,8 @@ function Lookup:ShowEmpty()
   self.name:SetText("Look up a commodity")
   self.price:SetText("")
   self:PlaceExtras(nil)
-  self.status:SetText("Prices come from the feed and Auctionator. CommodityTicker does not query the auction house.")
+  self.status:SetText("")
+  self.status:Hide()
   self:PaintRange()
   self.graph:SetSeries(nil)
   self.summary:SetText("")
@@ -398,11 +427,11 @@ function Lookup:Update()
   end
   local tr = (q and q.price and not q.none and not isCraft) and CT:Trend(id, q) or nil
   if q and q.price and not q.none then
-    self.price:SetText(CT.Money(q.price))
+    self.price:SetText(CT.TerminalMoney(q.price))
     self.trendMark:SetText("")
     self.trendPct:SetText(CT.TrendPct(tr))
     local bits = {}
-    if tr then bits[#bits + 1] = "was " .. CT.PlainMoney(tr.prev) end
+    if tr then bits[#bits + 1] = "was " .. CT.TerminalMoney(tr.prev) end
     if q.qty then bits[#bits + 1] = format("%d listed", q.qty) end
     bits[#bits + 1] = CT.SourceLabel(q.src)
     bits[#bits + 1] = CT.Ago(q.t)
@@ -414,7 +443,7 @@ function Lookup:Update()
     self.trendMark:SetText("")
     self.trendPct:SetText("")
     self.meta:SetText("|cff9d9d9d" .. CT.SourceLabel(q.src) .. "  ·  " .. CT.Ago(q.t) ..
-      (q.price and ("  ·  last " .. CT.PlainMoney(q.price)) or "") .. "|r")
+      (q.price and ("  ·  last " .. CT.TerminalMoney(q.price)) or "") .. "|r")
     self:PlaceExtras(id, q)
   else
     self.price:SetText("|cff9d9d9dNo price yet|r")
@@ -423,12 +452,10 @@ function Lookup:Update()
     self.meta:SetText("|cff9d9d9dNo price yet. Use the auction house with Auctionator, or run the feed updater and /reload.|r")
     self:PlaceExtras(nil)
   end
-  local status = self.statusText
-  if not status then
-    status = "Prices come from the feed and Auctionator. Refresh price reads Auctionator for this item."
-  end
+  local status = self.statusText or ""
   self.statusText = nil
   self.status:SetText(status)
+  if status == "" then self.status:Hide() else self.status:Show() end
   self:PaintRange()
   local days = CT:GraphRange()
   local all = isCraft and CT:CraftFeedPoints(id) or CT:Series(id)

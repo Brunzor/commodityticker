@@ -397,7 +397,7 @@ local function showItemTooltip(owner, s, note)
     GameTooltip:AddDoubleLine("Previous snapshot", CT.TerminalMoney(s.prevPrice) .. " (" .. Terminal.FormatPct(s.chgPrev) .. ")", T.muted[1], T.muted[2], T.muted[3], 1, 1, 1)
   end
   if s.basePrice then
-    local bLabel = s.baseT and ("Baseline (" .. CT.MelStamp(s.baseT) .. ")") or "Baseline"
+    local bLabel = s.baseT and ("Baseline (" .. CT.NoRepeatZone(CT.MelStamp(s.baseT)) .. ")") or "Baseline"
     GameTooltip:AddDoubleLine(bLabel, CT.TerminalMoney(s.basePrice) .. " (" .. Terminal.FormatPct(s.chgBase) .. ")", T.muted[1], T.muted[2], T.muted[3], 1, 1, 1)
   end
   if s.units then
@@ -723,11 +723,11 @@ function Terminal:Create()
       fs:SetJustifyH(align or "LEFT")
       fs:SetText("|cff" .. T.hex.header .. txt .. "|r")
     end
-    chdr("CONSUMABLE", 7, 122, "LEFT")
-    chdr("PRICE", 130, 66, "RIGHT")
-    chdr("Δ BASE", 198, 46, "CENTER")
-    chdr("TREND", 245, 34, "CENTER")
-    chdr("QTY", 280, 30, "RIGHT")
+    chdr("CONSUMABLE", 6, 150, "LEFT")
+    chdr("PRICE", 157, 62, "RIGHT")
+    chdr("Δ BASE", 220, 44, "CENTER")
+    chdr("TREND", 265, 20, "CENTER")
+    chdr("QTY", 285, 26, "RIGHT")
 
     card.rows = {}
     for ii, idef in ipairs(rdef.items) do
@@ -752,26 +752,37 @@ function Terminal:Create()
 
       local nm = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       nm:SetPoint("LEFT", 6, 0)
-      nm:SetWidth(122)
+      nm:SetWidth(150)
+      if nm.GetFont and nm.SetFont then
+        local fp, _, ff = nm:GetFont()
+        if type(fp) ~= "string" or fp == "" then fp = "Fonts\\FRIZQT__.TTF" end
+        nm:SetFont(fp, 10, type(ff) == "string" and ff or "")
+      end
       nm:SetJustifyH("LEFT")
-      nm:SetWordWrap(false)
+      nm:SetWordWrap(true) -- a rare over-long name wraps to a second line instead of "..."
+      if nm.SetMaxLines then nm:SetMaxLines(2) end
       row.nameFS = nm
 
       local pr = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      pr:SetPoint("LEFT", 129, 0)
-      pr:SetWidth(66)
+      pr:SetPoint("LEFT", 157, 0)
+      pr:SetWidth(62)
       pr:SetJustifyH("RIGHT")
       row.priceFS = pr
 
-      row.baseBadge = makeBadge(row, 46, 18)
-      row.baseBadge:SetPoint("LEFT", 197, 0)
+      row.baseBadge = makeBadge(row, 44, 18)
+      row.baseBadge:SetPoint("LEFT", 220, 0)
 
-      row.spark = ns.Graph.Create(row, 34, 22, false, true)
-      row.spark:SetPoint("LEFT", 244, 0)
+      row.spark = ns.Graph.Create(row, 20, 22, false, true)
+      row.spark:SetPoint("LEFT", 265, 0)
 
       local qt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      qt:SetPoint("LEFT", 279, 0)
-      qt:SetWidth(30)
+      qt:SetPoint("LEFT", 285, 0)
+      qt:SetWidth(26)
+      if qt.GetFont and qt.SetFont then
+        local fp, _, ff = qt:GetFont()
+        if type(fp) ~= "string" or fp == "" then fp = "Fonts\\FRIZQT__.TTF" end
+        qt:SetFont(fp, 9, type(ff) == "string" and ff or "")
+      end
       qt:SetJustifyH("RIGHT")
       row.qtyFS = qt
 
@@ -902,7 +913,7 @@ function Terminal:Update()
 
   -- Header snapshot timestamp
   if feed and feed.updated then
-    self.snapTime:SetText("|cff" .. T.hex.title .. CT.MelStamp(feed.updated) .. "|r")
+    self.snapTime:SetText("|cff" .. T.hex.title .. CT.NoRepeatZone(CT.MelStamp(feed.updated)) .. "|r")
   else
     self.snapTime:SetText("|cff" .. T.hex.dim .. "No feed loaded|r")
   end
@@ -925,7 +936,7 @@ function Terminal:Update()
   end
 
   if sampleBaseT then
-    self.baseInfo:SetText("|cff" .. T.hex.dim .. "Comparing against " .. CT.MelStamp(sampleBaseT) .. "|r")
+    self.baseInfo:SetText("|cff" .. T.hex.dim .. "Comparing against " .. CT.NoRepeatZone(CT.MelStamp(sampleBaseT)) .. "|r")
   else
     self.baseInfo:SetText("|cff" .. T.hex.dim .. "Waiting for feed history|r")
   end
