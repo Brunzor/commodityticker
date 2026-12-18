@@ -1,7 +1,6 @@
 -- CommodityTicker settings window (/commodity settings, or right-click a ticker).
--- Pick a ticker at the top (up to CT.MAX_BARS), then change its look and its lists, and tick
--- commodities on or off. Everything writes the same saved settings the slash commands and
--- Edit Mode use, so all three always agree. Plain frames only.
+-- 3.0.1: reworked in the dark slate/obsidian Trading Terminal theme with clean cards
+-- and concise labels (no Blizzard red chrome, no clipped or verbose text).
 local _, ns = ...
 local CT = ns.CT
 
@@ -11,22 +10,7 @@ CT.Settings = S
 
 local format, max, min, floor = string.format, math.max, math.min, math.floor
 local ROWS = 13
-local W, H = 600, 610
-
-local function backdrop(f, dark)
-  if f.SetBackdrop then
-    f:SetBackdrop({ bgFile = dark and "Interface\\DialogFrame\\UI-DialogBox-Background-Dark" or "Interface\\Buttons\\WHITE8x8",
-      edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 16, edgeSize = 16,
-      insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-  end
-end
-
-local function button(parent, text, w)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w or 90, 20)
-  b:SetText(text)
-  return b
-end
+local W, H = 620, 560
 
 local function text(parent, font, str)
   local t = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
@@ -35,54 +19,36 @@ local function text(parent, font, str)
   return t
 end
 
-local function check(parent, label, onClick)
-  local ok, cb = pcall(CreateFrame, "CheckButton", nil, parent, "UICheckButtonTemplate")
-  if not ok or not cb then cb = CreateFrame("CheckButton", nil, parent) end
-  cb:SetSize(22, 22)
-  cb.label = text(parent, "GameFontHighlightSmall", label)
-  cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-  cb:SetScript("OnClick", function(b) onClick(b:GetChecked() and true or false) end)
-  return cb
-end
-
-local function slider(parent, label, lo, hi, step, fmt, onChange)
-  local t = text(parent, "GameFontNormalSmall", label)
-  local sl = CreateFrame("Slider", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  sl:SetOrientation("HORIZONTAL")
-  sl:SetSize(200, 16)
-  if sl.SetBackdrop then
-    sl:SetBackdrop({ bgFile = "Interface\\Buttons\\UI-SliderBar-Background", edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-      tile = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 } })
-  end
-  sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-  sl:SetMinMaxValues(lo, hi)
-  sl:SetValueStep(step)
-  if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
-  sl:EnableMouseWheel(true)
-  sl.title = t
-  sl.valueText = text(parent, "GameFontHighlightSmall")
-  sl.valueText:SetPoint("BOTTOMRIGHT", sl, "TOPRIGHT", 0, 2)
-  t:SetPoint("BOTTOMLEFT", sl, "TOPLEFT", 0, 2)
-  sl:SetScript("OnValueChanged", function(s, v, userInput)
-    v = floor(v / step + 0.5) * step
-    s.valueText:SetText(format(fmt, v))
-    if userInput and not S.updating then onChange(v) end
-  end)
-  sl:SetScript("OnMouseWheel", function(s, delta)
-    local v = max(lo, min(hi, (s:GetValue() or lo) + delta * step))
-    s:SetValue(v)
-    onChange(v)
-  end)
-  return sl
-end
-
 local function cfg() return CT:BarCfg(S.bar or 1) end
 local NEXT_MODE = { scroll = "rotate", rotate = "list", list = "scroll" }
-local MODE_HINT = { scroll = "scrolling tape", rotate = "one at a time", list = "static rows" }
+
+local SOURCE_CLEAN = {
+  profession = "Profession picks",
+  now        = "Level 38 preset",
+  later      = "Level 50+ preset",
+}
+
+local function shortTag(row)
+  local n = tostring(row.note or "")
+  if n == "added by you" then return "Custom" end
+  if n == "level-38 preset" then return "Lv38" end
+  if n == "level-50+ preset" then return "Lv50+" end
+  local prof, skill = n:match("^(%a+)%s+%a+%s+(%d+)")
+  if prof and skill then
+    local p = prof == "Herbalism" and "Herb" or (prof == "Enchanting" and "Ench" or (prof == "Leatherworking" and "LW" or (prof == "Blacksmithing" and "BS" or (prof == "Engineering" and "Eng" or prof))))
+    return p .. " " .. skill
+  end
+  local uprof = n:match("^(%a+):")
+  if uprof then
+    return uprof == "Herbalism" and "Herb" or uprof
+  end
+  return n
+end
 
 ------------------------------------------------------------------------
 function S:Create()
   if self.frame then return self.frame end
+  local T = CT.THEME
   local f = CreateFrame("Frame", "CommodityTickerSettingsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   self.frame = f
   f:SetSize(W, H)
@@ -94,239 +60,282 @@ function S:Create()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", function(s) s:StartMoving() end)
   f:SetScript("OnDragStop", function(s) s:StopMovingOrSizing() end)
-  CT.StyleOpaqueWindow(f)
-  if UISpecialFrames then tinsert(UISpecialFrames, "CommodityTickerSettingsFrame") end -- Esc closes it
+  CT.StyleOpaqueWindow(f, { bg = T.pageBg, border = T.border })
+  if UISpecialFrames then tinsert(UISpecialFrames, "CommodityTickerSettingsFrame") end
 
-  local title = text(f, "GameFontNormalLarge", "|cff7aa2f7CommodityTicker|r settings")
-  title:SetPoint("TOPLEFT", 16, -14)
-  local ver = text(f, "GameFontDisableSmall", "v" .. CT.VERSION)
-  ver:SetPoint("LEFT", title, "RIGHT", 8, 0)
-  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -4, -4)
-  close:SetScript("OnClick", function() f:Hide() end)
-  -- 2.8.0: Best farm right now (also /commodity farm)
-  self.farmBtn = button(f, "Best farm", 86)
-  self.farmBtn:SetPoint("TOPRIGHT", -36, -12)
-  self.termBtn = button(f, "Terminal", 82)
-  self.termBtn:SetPoint("RIGHT", self.farmBtn, "LEFT", -6, 0)
-  self.termBtn:SetScript("OnClick", function() if ns.Terminal then ns.Terminal:Open() end end)
-  self.farmBtn:SetScript("OnClick", function() if ns.Farm then ns.Farm:Open() end end)
-  self.farmBtn:SetScript("OnEnter", function(b)
+  -- Header strip matching Terminal
+  local logo = CT.MakePanel(f, T.btnActiveBg, T.btnActiveBd)
+  logo:SetSize(24, 24)
+  logo:SetPoint("TOPLEFT", 14, -12)
+  local logoTxt = logo:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  logoTxt:SetPoint("CENTER")
+  logoTxt:SetText("|cff" .. T.hex.accent .. "CT|r")
+
+  local title = text(f, "GameFontNormalLarge", "|cff" .. T.hex.title .. "CommodityTicker|r  |cff" .. T.hex.accent .. "/ settings|r")
+  title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+  local ver = text(f, "GameFontDisableSmall", "|cff" .. T.hex.dim .. "v" .. CT.VERSION .. "|r")
+  ver:SetPoint("LEFT", title, "RIGHT", 8, -1)
+
+  local close = CT.MakeCloseButton(f, function() f:Hide() end)
+  close:SetPoint("TOPRIGHT", -12, -13)
+
+  self.farmBtn = CT.MakeButton(f, "Best farm", 78, 22, {
+    onClick = function() if ns.Farm then ns.Farm:Open() end end,
+  })
+  self.farmBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  self.farmBtn:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Best farm right now")
-    GameTooltip:AddLine("Ranks what you can gather (plus Blue Pearl) by price x sell speed (estimate). Also /commodity farm.", 0.85, 0.85, 0.85, true)
+    GameTooltip:AddLine("Ranks gatherable commodities by price x sell speed.", 0.85, 0.85, 0.85, true)
     GameTooltip:Show()
   end)
-  self.farmBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  self.farmBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
-  -- Ticker tabs + new ticker
+  self.termBtn = CT.MakeButton(f, "Terminal", 74, 22, {
+    onClick = function() if ns.Terminal then ns.Terminal:Open() end end,
+  })
+  self.termBtn:SetPoint("RIGHT", self.farmBtn, "LEFT", -6, 0)
+
+  local hdiv = f:CreateTexture(nil, "ARTWORK")
+  hdiv:SetColorTexture(T.border[1], T.border[2], T.border[3], 1)
+  hdiv:SetPoint("TOPLEFT", 12, -44)
+  hdiv:SetPoint("TOPRIGHT", -12, -44)
+  hdiv:SetHeight(1)
+
+  ----------------------------------------------------------------------
+  -- Top card: Ticker switcher & name
+  ----------------------------------------------------------------------
+  local barCard = CT.MakePanel(f, T.panelBg, T.border)
+  barCard:SetPoint("TOPLEFT", 12, -52)
+  barCard:SetPoint("TOPRIGHT", -12, -52)
+  barCard:SetHeight(64)
+
   for i = 1, CT.MAX_BARS do
-    local t = button(f, "", 104)
-    t:SetPoint("TOPLEFT", 16 + (i - 1) * 108, -40)
-    t:SetScript("OnClick", function() S:Select(i) end)
+    local t = CT.MakeButton(barCard, "", 104, 22, {
+      onClick = function() S:Select(i) end,
+    })
+    t:SetPoint("TOPLEFT", 10 + (i - 1) * 108, -8)
     self.tabs[i] = t
   end
-  self.newBtn = button(f, "+ New ticker", 104)
-  self.newBtn:SetPoint("TOPRIGHT", -16, -40)
-  self.newBtn:SetScript("OnClick", function()
-    local i, err = CT:CreateBar(nil, { profession = false, now = false, later = false })
-    if i then S:Select(i) else CT.Print("can't create a ticker: " .. err) end
-  end)
+  self.newBtn = CT.MakeButton(barCard, "+ New ticker", 96, 22, {
+    onClick = function()
+      local i, err = CT:CreateBar(nil, { profession = false, now = false, later = false })
+      if i then S:Select(i) else CT.Print("can't create a ticker: " .. err) end
+    end,
+  })
+  self.newBtn:SetPoint("TOPRIGHT", -10, -8)
 
-  -- Name / delete
-  local nl = text(f, "GameFontNormalSmall", "Name")
-  nl:SetPoint("TOPLEFT", 18, -72)
-  local nb = CreateFrame("EditBox", "CommodityTickerSettingsName", f, "InputBoxTemplate")
-  nb:SetSize(150, 20)
-  nb:SetPoint("LEFT", nl, "RIGHT", 10, 0)
-  nb:SetAutoFocus(false)
+  local nl = text(barCard, "GameFontDisableSmall", "|cff" .. T.hex.muted .. "Name|r")
+  nl:SetPoint("BOTTOMLEFT", 12, 11)
+  local nb = CT.MakeInputBox(barCard, "CommodityTickerSettingsName", 160, 20)
+  nb:SetPoint("LEFT", nl, "RIGHT", 8, 0)
   nb:SetMaxLetters(24)
   nb:SetScript("OnEnterPressed", function(b) CT:RenameBar(S.bar, b:GetText()); b:ClearFocus(); S:Update() end)
   nb:SetScript("OnEscapePressed", function(b) b:ClearFocus(); S:Update() end)
   self.nameBox = nb
-  self.renameBtn = button(f, "Rename", 70)
-  self.renameBtn:SetPoint("LEFT", nb, "RIGHT", 6, 0)
-  self.renameBtn:SetScript("OnClick", function() CT:RenameBar(S.bar, nb:GetText()); nb:ClearFocus(); S:Update() end)
-  self.deleteBtn = button(f, "Delete ticker", 100)
-  self.deleteBtn:SetPoint("LEFT", self.renameBtn, "RIGHT", 6, 0)
-  self.deleteBtn:SetScript("OnClick", function()
-    local ok, err = CT:DeleteBar(S.bar)
-    if not ok then CT.Print(err) end
-    S:Select(max(1, S.bar - 1))
-  end)
 
-  -- Left column: look
-  local lx = 18
-  local look = text(f, "GameFontNormal", "Look")
-  look:SetPoint("TOPLEFT", lx, -102)
-  self.shownCB = check(f, "Show this ticker", function(v) cfg().shown = v; CT:Refresh() end)
-  self.shownCB:SetPoint("TOPLEFT", lx - 4, -120)
-  self.dragCB = check(f, "Drag to move or resize outside Edit Mode", function(v) cfg().locked = not v; CT:Refresh() end)
-  self.dragCB:SetPoint("TOPLEFT", lx - 4, -142)
-  self.modeBtn = button(f, "Mode: scroll", 112)
-  self.modeBtn:SetPoint("TOPLEFT", lx, -170)
-  self.modeBtn:SetScript("OnClick", function()
-    local c = cfg(); c.mode = NEXT_MODE[c.mode] or "scroll"; CT:Refresh(); S:Update()
-  end)
-  self.modeHint = text(f, "GameFontDisableSmall")
-  self.modeHint:SetPoint("LEFT", self.modeBtn, "RIGHT", 6, 0)
-  self.modeHint:SetWidth(96)
-  self.modeHint:SetWordWrap(false)
-  self.width = slider(f, "Width", 150, 2000, 10, "%d px", function(v) local c = cfg(); c[CT.WidthKey(c)] = v; CT:Refresh() end)
-  self.width:SetPoint("TOPLEFT", lx, -218)
-  self.scale = slider(f, "Scale", 0.5, 2, 0.05, "%.2f", function(v) cfg().scale = v; CT:Refresh() end)
-  self.scale:SetPoint("TOPLEFT", lx, -258)
-  self.speed = slider(f, "Scroll speed", 5, 200, 5, "%d px/s", function(v) cfg().speed = v; CT:Refresh() end)
-  self.speed:SetPoint("TOPLEFT", lx, -298)
-  self.rowsSl = slider(f, "List rows (scrollbar if more items)", 3, 30, 1, "%d", function(v) cfg().listRows = v; CT:Refresh() end)
-  self.rowsSl:SetPoint("TOPLEFT", lx, -338)
-  self.tickerGraphCB = check(f, "Show graph on the ticker", function(v)
+  self.renameBtn = CT.MakeButton(barCard, "Rename", 66, 20, {
+    onClick = function() CT:RenameBar(S.bar, nb:GetText()); nb:ClearFocus(); S:Update() end,
+  })
+  self.renameBtn:SetPoint("LEFT", nb, "RIGHT", 6, 0)
+
+  self.deleteBtn = CT.MakeButton(barCard, "Delete ticker", 92, 20, {
+    variant = "danger",
+    onClick = function()
+      local ok, err = CT:DeleteBar(S.bar)
+      if not ok then CT.Print(err) end
+      S:Select(max(1, S.bar - 1))
+    end,
+  })
+  self.deleteBtn:SetPoint("LEFT", self.renameBtn, "RIGHT", 6, 0)
+
+  ----------------------------------------------------------------------
+  -- Left column: Look card + General card
+  ----------------------------------------------------------------------
+  local lookCard = CT.MakePanel(f, T.panelBg, T.border)
+  lookCard:SetPoint("TOPLEFT", 12, -126)
+  lookCard:SetSize(234, 344)
+
+  local lookHdr = text(lookCard, "GameFontNormalSmall", "|cff" .. T.hex.accent .. "LOOK|r")
+  lookHdr:SetPoint("TOPLEFT", 12, -10)
+
+  self.shownCB = CT.MakeCheckBox(lookCard, "Show this ticker", function(v) cfg().shown = v; CT:Refresh() end)
+  self.shownCB:SetPoint("TOPLEFT", 12, -30)
+
+  self.dragCB = CT.MakeCheckBox(lookCard, "Unlocked dragging", function(v) cfg().locked = not v; CT:Refresh() end)
+  self.dragCB:SetPoint("TOPLEFT", 12, -52)
+
+  self.modeBtn = CT.MakeButton(lookCard, "Mode: scroll", 112, 22, {
+    onClick = function()
+      local c = cfg(); c.mode = NEXT_MODE[c.mode] or "scroll"; CT:Refresh(); S:Update()
+    end,
+  })
+  self.modeBtn:SetPoint("TOPLEFT", 12, -78)
+
+  self.width = CT.MakeSlider(lookCard, "Width", 150, 2000, 10, "%d px", function(v)
+    if S.updating then return end
+    local c = cfg(); c[CT.WidthKey(c)] = v; CT:Refresh()
+  end, 208)
+  self.width:SetPoint("TOPLEFT", 12, -124)
+
+  self.scale = CT.MakeSlider(lookCard, "Scale", 0.5, 2, 0.05, "%.2f", function(v)
+    if S.updating then return end
+    cfg().scale = v; CT:Refresh()
+  end, 208)
+  self.scale:SetPoint("TOPLEFT", 12, -162)
+
+  self.speed = CT.MakeSlider(lookCard, "Scroll speed", 5, 200, 5, "%d px/s", function(v)
+    if S.updating then return end
+    cfg().speed = v; CT:Refresh()
+  end, 208)
+  self.speed:SetPoint("TOPLEFT", 12, -200)
+
+  self.rowsSl = CT.MakeSlider(lookCard, "List rows", 3, 30, 1, "%d", function(v)
+    if S.updating then return end
+    cfg().listRows = v; CT:Refresh()
+  end, 208)
+  self.rowsSl:SetPoint("TOPLEFT", 12, -238)
+
+  self.tickerGraphCB = CT.MakeCheckBox(lookCard, "Show mini graph", function(v)
     if S.updating then return end
     cfg().tickerGraph = v and true or false
     CT:Refresh()
   end)
-  self.tickerGraphCB:SetPoint("TOPLEFT", lx - 4, -338)
-  self.colTitle = text(f, "GameFontNormalSmall", "List columns")
-  self.colTitle:SetPoint("TOPLEFT", lx, -360)
+  self.tickerGraphCB:SetPoint("TOPLEFT", 12, -234)
+
+  self.colTitle = text(lookCard, "GameFontDisableSmall", "|cff" .. T.hex.muted .. "Columns|r")
+  self.colTitle:SetPoint("TOPLEFT", 12, -258)
   self.colCB = {}
   local colRows = { { "icon", "spark", "price", "trend" }, { "bag", "bank", "value" } }
-  local colY = { -376, -398 }
-  local colW = 56
+  local colY = { -274, -296 }
+  local colW = 54
   for ri, keys in ipairs(colRows) do
     for ci, key in ipairs(keys) do
-      local cb = check(f, CT.LIST_COL_LABELS[key], function(v)
+      local cb = CT.MakeCheckBox(lookCard, CT.LIST_COL_LABELS[key], function(v)
         if S.updating then return end
         CT.EnsureListCols(cfg())
         cfg().listCols[key] = v and true or false
         CT:Refresh()
-      end)
-      cb:SetSize(20, 20)
-      cb:SetPoint("TOPLEFT", lx - 4 + (ci - 1) * colW, colY[ri])
+      end, 14)
+      cb:SetPoint("TOPLEFT", 12 + (ci - 1) * colW, colY[ri])
       self.colCB[key] = cb
     end
   end
-  self.resetBtn = button(f, "Reset position", 120)
-  self.resetBtn:SetPoint("TOPLEFT", lx, -364)
-  self.resetBtn:SetScript("OnClick", function() local c = cfg(); c.point = CT.DefaultBarPoint(S.bar); c.shown = true; CT:Refresh(); S:Update() end)
-  self.emHint = text(f, "GameFontDisableSmall", "Move or resize any ticker in WoW's Edit Mode: Esc > Edit Mode, then click the bar.")
-  self.emHint:SetPoint("TOPLEFT", lx, -392)
-  self.emHint:SetWidth(210)
-  self.emHint:SetWordWrap(true)
 
-  -- Right column: lists
-  local rx = 250
-  local lists = text(f, "GameFontNormal", "Lists on this ticker")
-  lists:SetPoint("TOPLEFT", rx, -102)
+  self.resetBtn = CT.MakeButton(lookCard, "Reset position", 112, 22, {
+    onClick = function() local c = cfg(); c.point = CT.DefaultBarPoint(S.bar); c.shown = true; CT:Refresh(); S:Update() end,
+  })
+  self.resetBtn:SetPoint("BOTTOMLEFT", 12, 10)
 
-  -- 2.8.8: search box for the item list (case-insensitive substring of the item name)
-  local sb
-  do
-    local ok, e = pcall(CreateFrame, "EditBox", "CommodityTickerSettingsSearch", f, "InputBoxTemplate")
-    if not ok or not e then e = CreateFrame("EditBox", "CommodityTickerSettingsSearch", f) end
-    sb = e
-  end
-  sb:SetSize(150, 20)
-  sb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -46, -98)
-  sb:SetAutoFocus(false)
-  sb:SetMaxLetters(40)
-  if sb.SetFontObject and ChatFontNormal and not sb:GetFont() then sb:SetFontObject(ChatFontNormal) end
-  self.searchBox = sb
-  self.searchHint = text(f, "GameFontDisableSmall", "Search items...")
-  self.searchHint:SetPoint("LEFT", sb, "LEFT", 6, 0)
-  self.clearBtn = button(f, "x", 22)
-  self.clearBtn:SetPoint("LEFT", sb, "RIGHT", 4, 0)
-  self.clearBtn:SetScript("OnClick", function() S:ClearSearch() end)
-  self.clearBtn:SetScript("OnEnter", function(b)
-    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Clear the search")
-    GameTooltip:Show()
-  end)
-  self.clearBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  sb:SetScript("OnTextChanged", function(b) S:SetFilter(b:GetText()) end)
-  sb:SetScript("OnEscapePressed", function(b)
-    if (b:GetText() or "") ~= "" then b:SetText("") end -- first Esc clears; the box also loses focus
-    b:ClearFocus()
-    S:SetFilter("")
-  end)
-  sb:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
-  sb:SetScript("OnEditFocusGained", function() S:UpdateSearchHint() end)
-  sb:SetScript("OnEditFocusLost", function() S:UpdateSearchHint() end)
-  f:SetScript("OnHide", function() S:ResetSearch() end) -- reset on close
-  self:UpdateSearchHint()
-  self.srcCB = {}
-  local y = -120
-  for _, key in ipairs({ "profession", "now", "later" }) do
-    local cb = check(f, CT.SOURCE_LABELS[key], function(v) CT:SetSource(S.bar, key, v); S:Update() end)
-    cb:SetPoint("TOPLEFT", rx - 4, y)
-    self.srcCB[key] = cb
-    y = y - 20
-  end
-  self.profText = text(f, "GameFontHighlightSmall")
-  self.profText:SetPoint("TOPLEFT", rx, y - 4)
-  self.profText:SetWidth(330)
-  self.listHint = text(f, "GameFontDisableSmall", "Picks = your current tier of herbs, ore, leather, cloth, enchanting mats. Tick other items to add them; untick to remove.")
-  self.listHint:SetPoint("TOPLEFT", rx, y - 20)
-  self.listHint:SetWidth(330)
-  self.listHint:SetWordWrap(true)
+  -- General card (bottom-left)
+  local genCard = CT.MakePanel(f, T.panelBg, T.border)
+  genCard:SetPoint("TOPLEFT", lookCard, "BOTTOMLEFT", 0, -8)
+  genCard:SetSize(234, 62)
 
-  local list = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  list:SetPoint("TOPLEFT", rx - 2, y - 46)
-  list:SetSize(334, ROWS * 18 + 6)
-  if list.SetBackdrop then
-    list:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    local T = CT.THEME
-    list:SetBackdropColor(T.pageBg[1], T.pageBg[2], T.pageBg[3], 1)
-    list:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
-  end
-  list:EnableMouseWheel(true)
-  list:SetScript("OnMouseWheel", function(_, delta) S:Scroll(-delta * 3) end)
-  self.list = list
-  for r = 1, ROWS do
-    local cb = check(list, "", function(v) S:Toggle(r, v) end)
-    cb:SetPoint("TOPLEFT", 2, -3 - (r - 1) * 18)
-    cb:SetSize(18, 18)
-    cb.label:SetWidth(300)
-    cb.label:SetWordWrap(false)
-    self.rows[r] = cb
-  end
-  self.up = button(f, "Up", 44)
-  self.up:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -4)
-  self.up:SetScript("OnClick", function() S:Scroll(-ROWS) end)
-  self.down = button(f, "Down", 50)
-  self.down:SetPoint("LEFT", self.up, "RIGHT", 4, 0)
-  self.down:SetScript("OnClick", function() S:Scroll(ROWS) end)
-  self.pageText = text(f, "GameFontDisableSmall")
-  self.pageText:SetPoint("LEFT", self.down, "RIGHT", 8, 0)
-
-  local ab = CreateFrame("EditBox", "CommodityTickerSettingsAdd", f, "InputBoxTemplate")
-  ab:SetSize(170, 20)
-  ab:SetPoint("TOPLEFT", self.up, "BOTTOMLEFT", 6, -6)
-  ab:SetAutoFocus(false)
-  ab:SetScript("OnEnterPressed", function(b) S:AddTyped(); b:ClearFocus() end)
-  ab:SetScript("OnEscapePressed", function(b) b:ClearFocus() end)
-  self.addBox = ab
-  self.addBtn = button(f, "Add commodity", 110)
-  self.addBtn:SetPoint("LEFT", ab, "RIGHT", 6, 0)
-  self.addBtn:SetScript("OnClick", function() S:AddTyped() end)
-  self.autoCB = check(f, "Use Auctionator prices (off = feed only)", function(v)
+  self.autoCB = CT.MakeCheckBox(genCard, "Use Auctionator prices", function(v)
     if S.updating then return end
     CT:SetUseAuctionator(v and true or false)
   end)
-  self.autoCB:SetPoint("BOTTOMLEFT", 14, 72)
-  self.autoCB.label:SetWidth(226)
-  self.autoCB.label:SetWordWrap(true)
-  self.shareCB = check(f, "Share my prices with the guild", function(v)
+  self.autoCB:SetPoint("TOPLEFT", 12, -10)
+
+  self.shareCB = CT.MakeCheckBox(genCard, "Share prices with guild", function(v)
     if S.updating then return end
     CT.db.settings.sharePrices = v and true or false
     if not v then CT.shareQueue = {} end
   end)
-  self.shareCB:SetPoint("BOTTOMLEFT", 14, 36)
+  self.shareCB:SetPoint("TOPLEFT", 12, -34)
+
+  ----------------------------------------------------------------------
+  -- Right column: Items card
+  ----------------------------------------------------------------------
+  local itemsCard = CT.MakePanel(f, T.panelBg, T.border)
+  itemsCard:SetPoint("TOPLEFT", lookCard, "TOPRIGHT", 10, 0)
+  itemsCard:SetPoint("BOTTOMRIGHT", -12, 26)
+
+  local itemsHdr = text(itemsCard, "GameFontNormalSmall", "|cff" .. T.hex.accent .. "ITEMS|r")
+  itemsHdr:SetPoint("TOPLEFT", 12, -10)
+
+  local sb = CT.MakeInputBox(itemsCard, "CommodityTickerSettingsSearch", 174, 20)
+  sb:SetPoint("TOPRIGHT", -36, -8)
+  sb:SetMaxLetters(40)
+  self.searchBox = sb
+  self.searchHint = text(itemsCard, "GameFontDisableSmall", "|cff" .. T.hex.dim .. "Search items...|r")
+  self.searchHint:SetPoint("LEFT", sb, "LEFT", 7, 0)
+  self.clearBtn = CT.MakeButton(itemsCard, "x", 20, 20, {
+    onClick = function() S:ClearSearch() end,
+  })
+  self.clearBtn:SetPoint("LEFT", sb, "RIGHT", 4, 0)
+  sb:SetScript("OnTextChanged", function(b) S:SetFilter(b:GetText()) end)
+  sb:SetScript("OnEscapePressed", function(b)
+    if (b:GetText() or "") ~= "" then b:SetText("") end
+    b:ClearFocus()
+    S:SetFilter("")
+  end)
+  sb:SetScript("OnEnterPressed", function(b) b:ClearFocus() end)
+  sb:HookScript("OnEditFocusGained", function() S:UpdateSearchHint() end)
+  sb:HookScript("OnEditFocusLost", function() S:UpdateSearchHint() end)
+  f:SetScript("OnHide", function() S:ResetSearch() end)
+  self:UpdateSearchHint()
+
+  self.srcCB = {}
+  local sy = -34
+  for _, key in ipairs({ "profession", "now", "later" }) do
+    local cb = CT.MakeCheckBox(itemsCard, SOURCE_CLEAN[key], function(v) CT:SetSource(S.bar, key, v); S:Update() end)
+    cb:SetPoint("TOPLEFT", 12, sy)
+    if key == "profession" then
+      cb:HookScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Profession picks")
+        GameTooltip:AddLine("Auto-tracks current-tier herbs, ore, leather, cloth, and enchanting mats for your professions.", 0.85, 0.85, 0.85, true)
+        GameTooltip:Show()
+      end)
+      cb:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    self.srcCB[key] = cb
+    sy = sy - 20
+  end
+
+  self.profText = text(itemsCard, "GameFontDisableSmall")
+  self.profText:SetPoint("TOPLEFT", 12, sy - 2)
+  self.profText:SetPoint("RIGHT", itemsCard, "RIGHT", -12, 0)
+  self.profText:SetWordWrap(false)
+
+  local list = CT.MakePanel(itemsCard, T.pageBg, T.border)
+  list:SetPoint("TOPLEFT", 10, sy - 20)
+  list:SetPoint("RIGHT", itemsCard, "RIGHT", -10, 0)
+  list:SetHeight(ROWS * 18 + 8)
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(_, delta) S:Scroll(-delta * 3) end)
+  self.list = list
+
+  for r = 1, ROWS do
+    local cb = CT.MakeCheckBox(list, "", function(v) S:Toggle(r, v) end, 14)
+    cb:SetPoint("TOPLEFT", 6, -5 - (r - 1) * 18)
+    cb.label:SetWidth(302)
+    cb.label:SetWordWrap(false)
+    self.rows[r] = cb
+  end
+
+  self.up = CT.MakeButton(itemsCard, "Up", 44, 20, { onClick = function() S:Scroll(-ROWS) end })
+  self.up:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
+  self.down = CT.MakeButton(itemsCard, "Down", 50, 20, { onClick = function() S:Scroll(ROWS) end })
+  self.down:SetPoint("LEFT", self.up, "RIGHT", 4, 0)
+  self.pageText = text(itemsCard, "GameFontDisableSmall")
+  self.pageText:SetPoint("LEFT", self.down, "RIGHT", 8, 0)
+
+  local ab = CT.MakeInputBox(itemsCard, "CommodityTickerSettingsAdd", 216, 20)
+  ab:SetPoint("TOPLEFT", self.up, "BOTTOMLEFT", 0, -6)
+  ab:SetScript("OnEnterPressed", function(b) S:AddTyped(); b:ClearFocus() end)
+  ab:SetScript("OnEscapePressed", function(b) b:ClearFocus() end)
+  self.addBox = ab
+
+  self.addBtn = CT.MakeButton(itemsCard, "Add commodity", 106, 20, { onClick = function() S:AddTyped() end })
+  self.addBtn:SetPoint("LEFT", ab, "RIGHT", 6, 0)
 
   self.status = text(f, "GameFontHighlightSmall")
-  self.status:SetPoint("BOTTOMLEFT", 18, 14)
-  self.status:SetWidth(W - 36)
+  self.status:SetPoint("BOTTOMLEFT", 14, 8)
+  self.status:SetWidth(W - 28)
 
-  -- shift-click an item link while the add box has focus
   local function onInsert(link)
     if ab:IsShown() and ab.HasFocus and ab:HasFocus() and type(link) == "string" then ab:SetText(link) end
   end
@@ -347,54 +356,65 @@ function S:Open(i)
 end
 
 function S:Select(i)
-  if i > CT:NumBars() then i = CT:NumBars() end
-  self.bar = i
-  CT:SetTargetBar(i)
+  self.bar = max(1, min(CT:NumBars(), i or 1))
+  CT:SetTargetBar(self.bar)
   self.scroll = 0
+  self.status:SetText("")
   self:Update()
 end
 
 function S:AddTyped()
-  local t = self.addBox:GetText()
-  if t == "" then return end
-  local id, err = CT:CheckedItem(t, "add")
-  if not id then self.status:SetText("|cffff6060" .. err .. "|r"); return end
-  CT:SetOnBar(id, self.bar, true)
-  self.addBox:SetText("")
-  self.status:SetText("Added " .. CT:ItemName(id) .. " to \"" .. CT:BarName(self.bar) .. "\".")
+  local txt = self.addBox:GetText()
+  if not txt or txt:match("^%s*$") then return end
+  local ok, err = CT:AddToTicker(txt, self.bar)
+  if ok then
+    self.addBox:SetText("")
+    self.status:SetText("|cff4be08eAdded to " .. CT:BarName(self.bar) .. ".|r")
+  else
+    self.status:SetText("|cffff6b7a" .. tostring(err) .. "|r")
+  end
   self:Update()
 end
 
 function S:Toggle(r, on)
   local row = self.shown and self.shown[r]
   if not row then return end
-  if on and row.unverified then
-    self.status:SetText(format("|cffffd100%s: its skill isn't confirmed for Forever yet, so it's added as one of your own items.|r", row.name))
+  if row.unverified and on then
+    self.status:SetText("|cfff0c36a" .. row.name .. " added.|r")
+  else
+    self.status:SetText("")
   end
   CT:SetOnBar(row.id, self.bar, on)
   self:Update()
 end
 
--- Search: the list shows only items whose name contains the typed text (case-insensitive,
--- plain substring). Empty text shows everything.
 function S:UpdateSearchHint()
-  if not self.searchBox then return end
-  local empty = (self.searchBox:GetText() or "") == ""
+  if not self.searchHint or not self.searchBox then return end
+  local txt = self.searchBox:GetText() or ""
   local focused = self.searchBox.HasFocus and self.searchBox:HasFocus()
-  if empty and not focused then self.searchHint:Show() else self.searchHint:Hide() end
-  if empty then self.clearBtn:Hide() else self.clearBtn:Show() end
+  if txt == "" and not focused then self.searchHint:Show() else self.searchHint:Hide() end
+  if self.clearBtn then
+    if txt ~= "" then self.clearBtn:Show() else self.clearBtn:Hide() end
+  end
 end
 
 function S:SetFilter(txt)
-  txt = tostring(txt or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+  local f = tostring(txt or ""):match("^%s*(.-)%s*$"):lower()
+  if f ~= (self.filter or "") then
+    self.filter = f
+    self.scroll = 0
+  end
   self:UpdateSearchHint()
-  if txt == self.filter then return end
-  self.filter = txt
-  self.scroll = 0
-  self:Update()
+  if self.allItems then
+    self.items = self:Filtered(self.allItems)
+    self.scroll = max(0, min(self.scroll, max(0, #self.items - ROWS)))
+    self:UpdateRows()
+  end
 end
 
 function S:ClearSearch()
+  self.filter = ""
+  self.scroll = 0
   if self.searchBox then
     self.searchBox:SetText("")
     self.searchBox:ClearFocus()
@@ -413,11 +433,11 @@ function S:ResetSearch()
 end
 
 function S:Filtered(all)
-  local q = self.filter or ""
-  if q == "" then return all end
+  local f = self.filter or ""
+  if f == "" then return all end
   local out = {}
   for _, row in ipairs(all) do
-    if tostring(row.name or ""):lower():find(q, 1, true) then out[#out + 1] = row end
+    if tostring(row.name or ""):lower():find(f, 1, true) then out[#out + 1] = row end
   end
   return out
 end
@@ -429,6 +449,7 @@ function S:Scroll(delta)
 end
 
 function S:UpdateRows()
+  local T = CT.THEME
   local items = self.items or {}
   self.shown = {}
   for r = 1, ROWS do
@@ -438,9 +459,10 @@ function S:UpdateRows()
       self.shown[r] = row
       cb:Show(); cb.label:Show()
       cb:SetChecked(row.on)
-      local col = row.unverified and "|cffff9933" or (row.on and "|cffffffff" or "|cff9d9d9d")
-      cb.label:SetText(format("%s%s|r |cff808080- %s%s|r", col, row.name, row.note,
-        (row.removed and not row.on) and " (removed)" or ""))
+      local col = row.unverified and ("|cff" .. T.hex.pre) or (row.on and ("|cff" .. T.hex.text) or ("|cff" .. T.hex.muted))
+      local tag = shortTag(row)
+      local rem = (row.removed and not row.on) and " · hidden" or ""
+      cb.label:SetText(format("%s%s|r  |cff%s%s%s|r", col, row.name, T.hex.dim, tag, rem))
     else
       cb:Hide(); cb.label:Hide()
     end
@@ -448,14 +470,15 @@ function S:UpdateRows()
   local n = #items
   local searching = (self.filter or "") ~= ""
   if n == 0 then
-    self.pageText:SetText(searching and "no items match your search" or "nothing to show")
+    self.pageText:SetText("|cff" .. T.hex.dim .. (searching and "no matches" or "none") .. "|r")
   else
-    self.pageText:SetText(format(searching and "%d-%d of %d matching" or "%d-%d of %d", min(n, self.scroll + 1), min(n, self.scroll + ROWS), n))
+    self.pageText:SetText("|cff" .. T.hex.muted .. format(searching and "%d-%d of %d matching" or "%d-%d of %d", min(n, self.scroll + 1), min(n, self.scroll + ROWS), n) .. "|r")
   end
 end
 
 function S:Update()
   if not self.frame or not self.frame:IsShown() then return end
+  local T = CT.THEME
   local n = CT:NumBars()
   if (self.bar or 1) > n then self.bar = n end
   local c = cfg()
@@ -463,7 +486,8 @@ function S:Update()
   for i, t in ipairs(self.tabs) do
     if i <= n then
       t:Show()
-      t:SetText((i == self.bar and "> " or "") .. i .. " " .. CT:BarName(i))
+      t:SetText(i .. " " .. CT:BarName(i))
+      t:SetVariant(i == self.bar and "active" or "default")
     else
       t:Hide()
     end
@@ -473,19 +497,17 @@ function S:Update()
   if not (self.nameBox.HasFocus and self.nameBox:HasFocus()) then self.nameBox:SetText(CT:BarName(self.bar)) end
   self.shownCB:SetChecked(c.shown and true or false)
   self.dragCB:SetChecked(not c.locked)
-  if self.shareCB then
-    self.shareCB:SetChecked(CT.db.settings.sharePrices ~= false)
-  end
-  if self.autoCB then
-    self.autoCB:SetChecked(CT:UseAuctionator())
-  end
-  local mode = MODE_HINT[c.mode] and c.mode or "scroll"
+  if self.shareCB then self.shareCB:SetChecked(CT.db.settings.sharePrices ~= false) end
+  if self.autoCB then self.autoCB:SetChecked(CT:UseAuctionator()) end
+  local mode = NEXT_MODE[c.mode] and c.mode or "scroll"
   self.modeBtn:SetText("Mode: " .. mode)
-  self.modeHint:SetText(MODE_HINT[mode])
   self.rowsSl:SetValue(c.listRows or 8)
   local listMode = mode == "list"
-  if listMode then self.rowsSl:Show(); self.rowsSl.title:Show(); self.rowsSl.valueText:Show()
-  else self.rowsSl:Hide(); self.rowsSl.title:Hide(); self.rowsSl.valueText:Hide() end
+  if listMode then
+    self.rowsSl:Show(); self.rowsSl.title:Show(); self.rowsSl.valueText:Show()
+  else
+    self.rowsSl:Hide(); self.rowsSl.title:Hide(); self.rowsSl.valueText:Hide()
+  end
   if self.tickerGraphCB then
     if listMode then
       self.tickerGraphCB:Hide(); self.tickerGraphCB.label:Hide()
@@ -506,22 +528,13 @@ function S:Update()
       for _, cb in pairs(self.colCB) do cb:Hide(); cb.label:Hide() end
     end
   end
-  self.resetBtn:ClearAllPoints()
-  self.emHint:ClearAllPoints()
-  if listMode then
-    self.resetBtn:SetPoint("TOPLEFT", 18, -426)
-    self.emHint:SetPoint("TOPLEFT", 18, -452)
-  else
-    self.resetBtn:SetPoint("TOPLEFT", 18, -364)
-    self.emHint:SetPoint("TOPLEFT", 18, -392)
-  end
   self.width:SetValue(CT:EffectiveWidth(self.bar))
   self.scale:SetValue(c.scale)
   self.speed:SetValue(c.speed)
   for key, cb in pairs(self.srcCB) do cb:SetChecked(c.sources and c.sources[key] and true or false) end
   local profN = 0
   for _ in pairs(CT:ProfessionItems()) do profN = profN + 1 end
-  self.profText:SetText(format("Professions: |cffffffff%s|r - %d current-tier picks", CT:ProfessionSummary(), profN))
+  self.profText:SetText(format("|cff%s%s|r |cff%s(%d picks)|r", T.hex.muted, CT:ProfessionSummary(), T.hex.dim, profN))
   self.updating = false
   self.allItems = CT:Candidates(self.bar)
   self.items = self:Filtered(self.allItems)

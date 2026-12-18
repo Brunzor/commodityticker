@@ -392,49 +392,16 @@ end
 -- Settings dialog (plain frames; not Blizzard's settings dialog)
 ------------------------------------------------------------------------
 local function makeSlider(parent, label, lo, hi, step, y, onChange, fmt)
-  local text = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  text:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, y)
-  text:SetText(label)
-  local value = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  value:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -14, y)
-  local sl = CreateFrame("Slider", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  sl:SetOrientation("HORIZONTAL")
-  sl:SetSize(232, 16)
-  sl:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, y - 16)
-  if sl.SetBackdrop then
-    sl:SetBackdrop({ bgFile = "Interface\\Buttons\\UI-SliderBar-Background", edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-      tile = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 } })
-  end
-  sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-  sl:SetMinMaxValues(lo, hi)
-  sl:SetValueStep(step)
-  if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
-  sl:EnableMouseWheel(true)
-  sl.valueText, sl.fmt = value, fmt
-  sl:SetScript("OnValueChanged", function(s, v, userInput)
-    v = floor(v / step + 0.5) * step
-    s.valueText:SetText(format(s.fmt, v))
-    if userInput and not EM.updatingDialog then onChange(v) end
-  end)
-  sl:SetScript("OnMouseWheel", function(s, delta)
-    local v = (s:GetValue() or lo) + delta * step
-    v = max(lo, min(hi, v))
-    s:SetValue(v)
-    onChange(v)
-  end)
+  local sl = CT.MakeSlider(parent, label, lo, hi, step, fmt, function(v)
+    if not EM.updating then onChange(v) end
+  end, 228)
+  sl:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 16)
   return sl
 end
 
 local function makeCheck(parent, label, y, onClick)
-  local ok, cb = pcall(CreateFrame, "CheckButton", nil, parent, "UICheckButtonTemplate")
-  if not ok or not cb then cb = CreateFrame("CheckButton", nil, parent) end
-  cb:SetSize(22, 22)
-  cb:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, y)
-  local t = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-  t:SetText(label)
-  cb.label = t
-  cb:SetScript("OnClick", function(b) onClick(b:GetChecked() and true or false) end)
+  local cb = CT.MakeCheckBox(parent, label, onClick)
+  cb:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
   return cb
 end
 
@@ -449,14 +416,14 @@ function EM:CreateDialog()
   d:RegisterForDrag("LeftButton")
   d:SetScript("OnDragStart", function(s) s:StartMoving() end)
   d:SetScript("OnDragStop", function(s) s:StopMovingOrSizing() end)
-  CT.StyleOpaqueWindow(d)
+  local T = CT.THEME
+  CT.StyleOpaqueWindow(d, { bg = T.pageBg, border = T.border })
   local title = d:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOP", d, "TOP", 0, -12)
-  title:SetText(NAME)
+  title:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -12)
+  title:SetText("|cff" .. T.hex.title .. NAME .. "|r")
   d.title = title
-  local close = CreateFrame("Button", nil, d, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", d, "TOPRIGHT", -2, -2)
-  close:SetScript("OnClick", function() EM:Deselect() end)
+  local close = CT.MakeCloseButton(d, function() EM:Deselect() end)
+  close:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -8)
 
   d.widthSlider = makeSlider(d, "Width", EM.WIDTH_MIN, EM.WIDTH_MAX, 10, -36, function(v) EM:SetWidth(v) end, "%d px")
   d.scaleSlider = makeSlider(d, "Scale", EM.SCALE_MIN, EM.SCALE_MAX, 0.05, -78, function(v) EM:SetScale(v) end, "%.2f")
@@ -467,19 +434,15 @@ function EM:CreateDialog()
   d.dragCheck = makeCheck(d, "Allow dragging outside Edit Mode", -140, function(v)
     settings().locked = not v
   end)
-  local reset = CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
-  reset:SetSize(110, 20)
-  reset:SetText("Reset position")
+  local reset = CT.MakeButton(d, "Reset position", 110, 20)
   reset:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 12, 12)
   reset:SetScript("OnClick", function()
     settings().point = CT.DefaultBarPoint(EM.current or 1)
     CT:Refresh()
   end)
   d.reset = reset
-  local more = CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
-  more:SetSize(110, 20)
+  local more = CT.MakeButton(d, "Lists & more...", 110, 20)
   more:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -12, 12)
-  more:SetText("Lists & more...")
   more:SetScript("OnClick", function() if ns.Settings then ns.Settings:Open(EM.current or 1) end end)
   d.more = more
   d:Hide()

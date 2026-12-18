@@ -14,43 +14,13 @@ local W, H = 560, 430
 local PAD = 14
 
 local function paintBtn(b, on)
-  if not b.SetBackdropColor then return end
-  local T = CT.THEME
-  if on then
-    b:SetBackdropColor(T.btnActiveBg[1], T.btnActiveBg[2], T.btnActiveBg[3], 1)
-    b:SetBackdropBorderColor(T.btnActiveBd[1], T.btnActiveBd[2], T.btnActiveBd[3], 1)
-    if b.label and b.label.SetTextColor then b.label:SetTextColor(T.title[1], T.title[2], T.title[3]) end
-  else
-    b:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
-    b:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
-    if b.label and b.label.SetTextColor then b.label:SetTextColor(T.muted[1], T.muted[2], T.muted[3]) end
+  if b and b.SetVariant then
+    b:SetVariant(on and "active" or "default")
   end
 end
 
 local function button(parent, text, w)
-  local b = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  b:SetSize(w, 22)
-  if b.SetBackdrop then
-    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-  end
-  local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  fs:SetPoint("CENTER")
-  b.label = fs
-  if b.SetFontString then b:SetFontString(fs) end
-  b:SetText(text)
-  fs:SetText(text)
-  paintBtn(b, true)
-  b:SetScript("OnEnter", function(self)
-    if self.IsEnabled and self:IsEnabled() == false then return end
-    local T = CT.THEME
-    if self.SetBackdropColor then self:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1) end
-  end)
-  b:SetScript("OnLeave", function(self)
-    paintBtn(self, not (self.IsEnabled and self:IsEnabled() == false))
-  end)
-  b:SetScript("OnEnable", function(self) paintBtn(self, true) end)
-  b:SetScript("OnDisable", function(self) paintBtn(self, false) end)
-  return b
+  return CT.MakeButton(parent, text, w, 22)
 end
 
 local function setMarkFont(fs, size)
@@ -73,51 +43,41 @@ function Lookup:Create()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  CT.StyleOpaqueWindow(f)
+  local T = CT.THEME
+  CT.StyleOpaqueWindow(f, { bg = T.pageBg, border = T.border })
   tinsert(UISpecialFrames, "CommodityTickerLookupFrame") -- Escape closes it
 
+  local logo = CT.MakePanel(f, T.btnActiveBg, T.btnActiveBd)
+  logo:SetSize(20, 20)
+  logo:SetPoint("TOPLEFT", PAD, -10)
+  local ltxt = logo:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ltxt:SetPoint("CENTER")
+  ltxt:SetText("|cff" .. T.hex.accent .. "CT|r")
+
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", PAD, -10)
-  title:SetText("|cff7aa2f7CT|r  Lookup")
+  title:SetPoint("LEFT", logo, "RIGHT", 7, 0)
+  title:SetText("|cff" .. T.hex.title .. "Item Detail|r  |cff" .. T.hex.accent .. "/ lookup|r")
 
-  local close = CreateFrame("Button", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  close:SetSize(18, 18)
-  close:SetPoint("TOPRIGHT", -8, -8)
-  if close.SetBackdrop then
-    local T = CT.THEME
-    close:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    close:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
-    close:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
-  end
-  local cx = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  cx:SetPoint("CENTER", 0, 1)
-  cx:SetText("|cff8b95a5x|r")
-  close:SetScript("OnClick", function() f:Hide() end)
-  close:SetScript("OnEnter", function(self)
-    local T = CT.THEME
-    if self.SetBackdropColor then self:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1) end
+  local close = CT.MakeCloseButton(f, function()
+    f:Hide()
+    if ns.Terminal and ns.Terminal.ClearSelection then ns.Terminal:ClearSelection() end
   end)
-  close:SetScript("OnLeave", function(self)
-    local T = CT.THEME
-    if self.SetBackdropColor then self:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1) end
-  end)
+  close:SetPoint("TOPRIGHT", -10, -10)
 
-  local termBtn = button(f, "Terminal", 72)
-  termBtn:SetHeight(18)
+  local termBtn = CT.MakeButton(f, "Terminal", 72, 20, {
+    onClick = function() if ns.Terminal then ns.Terminal:Open() end end,
+  })
   termBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
-  termBtn:SetScript("OnClick", function() if ns.Terminal then ns.Terminal:Open() end end)
   self.termBtn = termBtn
   f.termBtn = termBtn
 
   local go = button(f, "Look up", 78)
-  go:SetPoint("TOPRIGHT", -PAD, -34)
+  go:SetPoint("TOPRIGHT", -PAD, -36)
   go:SetScript("OnClick", function() CT:Lookup(self.box:GetText(), true); self.box:ClearFocus() end)
 
-  local box = CreateFrame("EditBox", "CommodityTickerLookupBox", f, "InputBoxTemplate")
-  box:SetHeight(20)
-  box:SetPoint("TOPLEFT", PAD + 4, -35)
+  local box = CT.MakeInputBox(f, "CommodityTickerLookupBox", nil, 22)
+  box:SetPoint("TOPLEFT", PAD, -36)
   box:SetPoint("RIGHT", go, "LEFT", -8, 0)
-  box:SetAutoFocus(false)
   box:SetScript("OnEnterPressed", function(eb) CT:Lookup(eb:GetText(), true); eb:ClearFocus() end)
   box:SetScript("OnEscapePressed", function(eb) eb:ClearFocus() end)
   self.box = box
@@ -206,11 +166,7 @@ function Lookup:Create()
       self:PaintRange()
       self:Update()
     end)
-    b:SetScript("OnEnter", function(btn)
-      local T = CT.THEME
-      if btn.SetBackdropColor then btn:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1) end
-    end)
-    b:SetScript("OnLeave", function() self:PaintRange() end)
+    b:HookScript("OnLeave", function() self:PaintRange() end)
     self.rangeBtns[i] = b
   end
   f.rangeBtns = self.rangeBtns
@@ -226,19 +182,14 @@ function Lookup:Create()
   end)
   self.tickerBtn = button(f, "Add to ticker", btnW)
   self.tickerBtn:SetPoint("LEFT", self.trackBtn, "RIGHT", 8, 0)
-  self.tickerBtn:SetScript("OnEnter", function(b)
-    if b.SetBackdropColor and not (b.IsEnabled and b:IsEnabled() == false) then
-      local T = CT.THEME
-      b:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1)
-    end
+  self.tickerBtn:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine("Ticker: " .. CT:BarName(CT:TargetBar()), 1, 1, 1)
     GameTooltip:AddLine("Pick another with /commodity bar <n> or in /commodity settings.", 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
   end)
-  self.tickerBtn:SetScript("OnLeave", function(b)
-    paintBtn(b, not (b.IsEnabled and b:IsEnabled() == false))
+  self.tickerBtn:HookScript("OnLeave", function()
     GameTooltip:Hide()
   end)
   self.tickerBtn:SetScript("OnClick", function()
@@ -292,8 +243,47 @@ function Lookup:PaintRange()
 end
 
 
+function Lookup:Undock()
+  if not self.dockedTo then return end
+  self.dockedTo = nil
+  if self.frame then
+    self.frame:SetMovable(true)
+    self.frame:ClearAllPoints()
+    self.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+  end
+  if self.termBtn then self.termBtn:Show() end
+end
+
+function Lookup:AnchorDocked(anchorFrame)
+  if not (self.frame and anchorFrame) then return end
+  self.dockedTo = anchorFrame
+  self.frame:SetMovable(false)
+  self.frame:ClearAllPoints()
+  self.frame:SetPoint("TOPLEFT", anchorFrame, "TOPRIGHT", 6, 0)
+  if self.termBtn then self.termBtn:Hide() end
+end
+
+function Lookup:ShowDocked(id, anchorFrame, isCraft)
+  self:Create()
+  self.id = id
+  self.isCraft = isCraft and true or false
+  self.statusText = nil
+  self:AnchorDocked(anchorFrame)
+  self.frame:Show()
+  if self.frame.Raise then self.frame:Raise() end
+  self:Update()
+end
+
+function Lookup:HideIfDocked(anchorFrame)
+  if self.dockedTo and (not anchorFrame or self.dockedTo == anchorFrame) then
+    self:Undock()
+    if self.frame and self.frame:IsShown() then self.frame:Hide() end
+  end
+end
+
 function Lookup:Open()
   self:Create()
+  self:Undock()
   self.frame:Show()
   if self.frame.Raise then self.frame:Raise() end
   if not self.id then self:ShowEmpty() end
@@ -382,6 +372,7 @@ end
 
 function Lookup:ShowItem(id, statusText, isCraft)
   self:Create()
+  self:Undock()
   self.id = id
   self.isCraft = isCraft and true or false
   self.statusText = statusText

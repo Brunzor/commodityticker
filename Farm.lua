@@ -268,46 +268,42 @@ function Farm:Create()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  CT.StyleOpaqueWindow(f)
+  local T = CT.THEME
+  CT.StyleOpaqueWindow(f, { bg = T.pageBg, border = T.border })
   tinsert(UISpecialFrames, "CommodityTickerFarmFrame") -- Escape closes it
   f:SetScript("OnHide", function() self.rows = {} end)  -- drop row data while closed
 
-  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", PAD, -10)
-  title:SetText("|cff7aa2f7CT|r  Best farm right now")
+  local logo = CT.MakePanel(f, T.btnActiveBg, T.btnActiveBd)
+  logo:SetSize(20, 20)
+  logo:SetPoint("TOPLEFT", PAD, -10)
+  local ltxt = logo:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ltxt:SetPoint("CENTER")
+  ltxt:SetText("|cff" .. T.hex.accent .. "CT|r")
 
-  local close = CreateFrame("Button", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  flat(close, 18, 18)
-  close:SetPoint("TOPRIGHT", -8, -8)
-  local cx = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  cx:SetPoint("CENTER", 0, 1)
-  cx:SetText("|cff8b95a5x|r")
-  close:SetScript("OnClick", function() f:Hide() end)
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("LEFT", logo, "RIGHT", 7, 0)
+  title:SetText("|cff" .. T.hex.title .. "Best Farm|r  |cff" .. T.hex.accent .. "/ gather rankings|r")
+
+  local close = CT.MakeCloseButton(f, function() f:Hide() end)
+  close:SetPoint("TOPRIGHT", -10, -10)
   self.closeBtn = close
 
   self.sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  self.sub:SetPoint("TOPLEFT", PAD, -28)
+  self.sub:SetPoint("TOPLEFT", PAD, -34)
   self.sub:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
   self.sub:SetJustifyH("LEFT")
   self.sub:SetWordWrap(true)
 
-  local tierOk, tier = pcall(CreateFrame, "CheckButton", nil, f, "UICheckButtonTemplate")
-  if not tierOk or not tier then tier = CreateFrame("CheckButton", nil, f) end
-  tier:SetSize(20, 20)
-  tier:SetPoint("TOPLEFT", PAD - 4, -46)
-  tier:SetScript("OnClick", function(b) self.tierOnly = b:GetChecked() and true or false; self.offset = 0; self:Update() end)
-  local tl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  tl:SetPoint("LEFT", tier, "RIGHT", 2, 0)
-  tl:SetText("Current tier only")
+  local tier = CT.MakeCheckBox(f, "Current tier only", function(v)
+    self.tierOnly = v and true or false
+    self.offset = 0
+    self:Update()
+  end)
+  tier:SetPoint("TOPLEFT", PAD, -48)
   self.tierCB = tier
 
-  local refresh = CreateFrame("Button", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  flat(refresh, 70, 20)
+  local refresh = CT.MakeButton(f, "Refresh", 70, 20, { onClick = function() self:Update() end })
   refresh:SetPoint("TOPRIGHT", -PAD, -46)
-  local rl = refresh:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  rl:SetPoint("CENTER")
-  rl:SetText("Refresh")
-  refresh:SetScript("OnClick", function() self:Update() end)
   self.refreshBtn = refresh
 
   -- Column headers: click to sort, click again to flip.

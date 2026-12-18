@@ -43,7 +43,7 @@ local DEFAULTS = {
   graphRange = 14,     -- lookup graph time window in days (1, 3, 7, 14 or 30)
   point = { "TOP", "TOP", 0, -95 }, -- below the top-centre HUD widgets, above error text and zone text
 }
-CT.VERSION = "3.0.0"
+CT.VERSION = "3.0.1"
 CT.DEFAULT_POINT = { "TOP", "TOP", 0, -95 }
 CT.OLD_DEFAULT_POINT = { "TOP", "TOP", 0, -4 }  -- 2.0.0 and HerbTicker: covered top-of-screen text
 
@@ -93,7 +93,11 @@ CT.THEME = {
   chipActiveBd = { 0.180, 0.420, 0.290, 1 }, -- #2e6b4a
   preBorder    = { 0.478, 0.353, 0.110, 1 }, -- #7a5a1c
   btnBg        = { 0.067, 0.090, 0.133, 1 }, -- #111722
-  btnHoverBg   = { 0.102, 0.149, 0.216, 1 }, -- #1a2637
+  btnHoverBg   = { 0.094, 0.133, 0.200, 1 }, -- #182233
+  dangerBg     = { 0.173, 0.075, 0.098, 1 }, -- #2c1319
+  dangerHoverBg= { 0.227, 0.094, 0.125, 1 }, -- #3a1820
+  dangerBorder = { 0.361, 0.141, 0.188, 1 }, -- #5c2430
+  rowSelectedBg= { 0.090, 0.145, 0.235, 1 }, -- #17253c
   btnActiveBg  = { 0.090, 0.169, 0.278, 1 }, -- #172b47
   btnActiveBd  = { 0.302, 0.608, 0.941, 1 }, -- #4d9bf0
   btnDisBg     = { 0.047, 0.063, 0.086, 1 },
@@ -188,6 +192,249 @@ function CT.StyleOpaqueWindow(f, opts)
     end
   end
   return f
+end
+
+------------------------------------------------------------------------
+-- Shared Trading Terminal UI controls (3.0.1)
+-- Used across Settings, Lookup, Farm, Terminal, and EditMode so every window
+-- shares the same dark slate/obsidian palette with zero red Blizzard chrome.
+------------------------------------------------------------------------
+function CT.MakePanel(parent, bg, border)
+  local T = CT.THEME
+  bg = bg or T.panelBg
+  border = border or T.border
+  local f = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  if f.SetBackdrop then
+    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    f:SetBackdropColor(bg[1], bg[2], bg[3], bg[4] or 1)
+    f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
+  end
+  return f
+end
+
+local function paintTermButton(b, hovered)
+  local T = CT.THEME
+  local disabled = (b.IsEnabled and b:IsEnabled() == false) or (b.enabled == false)
+  local bg, bd, hex
+  if disabled then
+    bg, bd, hex = T.btnDisBg, T.border, T.hex.dim
+  elseif b._variant == "active" then
+    bg = hovered and T.btnHoverBg or T.chipActiveBg
+    bd = hovered and T.accent or T.chipActiveBd
+    hex = T.hex.now
+  elseif b._variant == "danger" then
+    bg = hovered and T.dangerHoverBg or T.dangerBg
+    bd = T.dangerBorder
+    hex = T.hex.down
+  else
+    bg = hovered and T.btnHoverBg or T.btnBg
+    bd = hovered and T.accent or T.chipBorder
+    hex = T.hex.text
+  end
+  if b.SetBackdropColor then
+    b:SetBackdropColor(bg[1], bg[2], bg[3], 1)
+    b:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1)
+  end
+  if b.label then
+    b.label:SetText("|cff" .. hex .. (b._rawText or "") .. "|r")
+  end
+end
+
+function CT.MakeButton(parent, label, w, h, opts)
+  opts = opts or {}
+  local b = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  b:SetSize(w or 90, h or 22)
+  if b.SetBackdrop then
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  end
+  local fs = b:CreateFontString(nil, "OVERLAY", opts.font or "GameFontHighlightSmall")
+  fs:SetPoint("CENTER", 0, 0)
+  fs:SetJustifyH("CENTER")
+  b.label = fs
+  b._variant = opts.variant or "default"
+  b._rawText = label or ""
+  if b.SetFontString then b:SetFontString(fs) end
+
+  local origSetText = b.SetText
+  b.SetText = function(self, txt)
+    self._rawText = txt or ""
+    if origSetText then origSetText(self, self._rawText) end
+    paintTermButton(self, false)
+  end
+  b.SetVariant = function(self, v)
+    self._variant = v or "default"
+    paintTermButton(self, false)
+  end
+  local origEnable = b.Enable
+  b.Enable = function(self)
+    if origEnable then origEnable(self) end
+    paintTermButton(self, false)
+  end
+  local origDisable = b.Disable
+  b.Disable = function(self)
+    if origDisable then origDisable(self) end
+    paintTermButton(self, false)
+  end
+  b:SetScript("OnEnter", function(self) paintTermButton(self, true) end)
+  b:SetScript("OnLeave", function(self) paintTermButton(self, false) end)
+  b:SetScript("OnEnable", function(self) paintTermButton(self, false) end)
+  b:SetScript("OnDisable", function(self) paintTermButton(self, false) end)
+  if opts.onClick then b:SetScript("OnClick", opts.onClick) end
+  b:SetText(label or "")
+  return b
+end
+
+function CT.MakeCloseButton(parent, onClick)
+  local T = CT.THEME
+  local b = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  b:SetSize(20, 20)
+  if b.SetBackdrop then
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    b:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
+    b:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1)
+  end
+  local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  fs:SetPoint("CENTER", 0, 1)
+  fs:SetText("|cff" .. T.hex.muted .. "x|r")
+  b.label = fs
+  b:SetScript("OnEnter", function(self)
+    if self.SetBackdropColor then
+      self:SetBackdropColor(T.dangerBg[1], T.dangerBg[2], T.dangerBg[3], 1)
+      self:SetBackdropBorderColor(T.dangerBorder[1], T.dangerBorder[2], T.dangerBorder[3], 1)
+    end
+    fs:SetText("|cff" .. T.hex.down .. "x|r")
+  end)
+  b:SetScript("OnLeave", function(self)
+    if self.SetBackdropColor then
+      self:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
+      self:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1)
+    end
+    fs:SetText("|cff" .. T.hex.muted .. "x|r")
+  end)
+  if onClick then b:SetScript("OnClick", onClick) end
+  return b
+end
+
+function CT.MakeInputBox(parent, name, w, h)
+  local T = CT.THEME
+  local eb = CreateFrame("EditBox", name, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  if w and h then eb:SetSize(w, h) elseif h then eb:SetHeight(h) end
+  eb:SetAutoFocus(false)
+  if eb.SetFontObject then eb:SetFontObject("GameFontHighlightSmall") end
+  if eb.SetTextColor then eb:SetTextColor(T.text[1], T.text[2], T.text[3], 1) end
+  if eb.SetTextInsets then eb:SetTextInsets(6, 6, 0, 0) end
+  if eb.SetBackdrop then
+    eb:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    eb:SetBackdropColor(T.pageBg[1], T.pageBg[2], T.pageBg[3], 1)
+    eb:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1)
+  end
+  eb:HookScript("OnEditFocusGained", function(self)
+    if self.SetBackdropBorderColor then self:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1) end
+  end)
+  eb:HookScript("OnEditFocusLost", function(self)
+    if self.SetBackdropBorderColor then self:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1) end
+  end)
+  return eb
+end
+
+function CT.MakeCheckBox(parent, label, onClick, size)
+  local T = CT.THEME
+  size = size or 16
+  local cb = CreateFrame("CheckButton", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  cb:SetSize(size, size)
+  if cb.SetBackdrop then
+    cb:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    cb:SetBackdropColor(T.pageBg[1], T.pageBg[2], T.pageBg[3], 1)
+    cb:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1)
+  end
+  local fill = cb:CreateTexture(nil, "OVERLAY")
+  fill:SetPoint("TOPLEFT", 3, -3)
+  fill:SetPoint("BOTTOMRIGHT", -3, 3)
+  fill:SetColorTexture(T.up[1], T.up[2], T.up[3], 1)
+  fill:Hide()
+  cb._fill = fill
+
+  local function paint(self)
+    local on = self:GetChecked() and true or false
+    if on then
+      fill:Show()
+      if self.SetBackdropColor then
+        self:SetBackdropColor(T.chipActiveBg[1], T.chipActiveBg[2], T.chipActiveBg[3], 1)
+        self:SetBackdropBorderColor(T.chipActiveBd[1], T.chipActiveBd[2], T.chipActiveBd[3], 1)
+      end
+    else
+      fill:Hide()
+      if self.SetBackdropColor then
+        self:SetBackdropColor(T.pageBg[1], T.pageBg[2], T.pageBg[3], 1)
+        self:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1)
+      end
+    end
+  end
+
+  local origSet = cb.SetChecked
+  cb.SetChecked = function(self, v)
+    if origSet then origSet(self, v and true or false) end
+    paint(self)
+  end
+
+  local lbl = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  lbl:SetJustifyH("LEFT")
+  lbl:SetPoint("LEFT", cb, "RIGHT", 6, 0)
+  if label then lbl:SetText("|cff" .. T.hex.text .. label .. "|r") end
+  cb.label = lbl
+
+  cb:SetScript("OnClick", function(self)
+    paint(self)
+    if onClick then onClick(self:GetChecked() and true or false) end
+  end)
+  cb:SetScript("OnEnter", function(self)
+    if not self:GetChecked() and self.SetBackdropBorderColor then
+      self:SetBackdropBorderColor(T.accent[1], T.accent[2], T.accent[3], 1)
+    end
+  end)
+  cb:SetScript("OnLeave", function(self) paint(self) end)
+  return cb
+end
+
+function CT.MakeSlider(parent, label, lo, hi, step, fmt, onChange, w)
+  local T = CT.THEME
+  local sl = CreateFrame("Slider", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  sl:SetOrientation("HORIZONTAL")
+  sl:SetSize(w or 200, 12)
+  if sl.SetBackdrop then
+    sl:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    sl:SetBackdropColor(T.trackBg[1], T.trackBg[2], T.trackBg[3], 1)
+    sl:SetBackdropBorderColor(T.chipBorder[1], T.chipBorder[2], T.chipBorder[3], 1)
+  end
+  if sl.SetThumbTexture then
+    local th = sl:CreateTexture(nil, "OVERLAY")
+    th:SetSize(10, 14)
+    th:SetColorTexture(T.barFill[1], T.barFill[2], T.barFill[3], 1)
+    sl:SetThumbTexture(th)
+  end
+  sl:SetMinMaxValues(lo, hi)
+  sl:SetValueStep(step)
+  if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+  sl:EnableMouseWheel(true)
+  local t = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  t:SetJustifyH("LEFT")
+  t:SetText("|cff" .. T.hex.muted .. label .. "|r")
+  t:SetPoint("BOTTOMLEFT", sl, "TOPLEFT", 0, 3)
+  local vt = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  vt:SetJustifyH("RIGHT")
+  vt:SetPoint("BOTTOMRIGHT", sl, "TOPRIGHT", 0, 3)
+  sl.title, sl.valueText = t, vt
+  sl:SetScript("OnValueChanged", function(s, v, userInput)
+    v = floor(v / step + 0.5) * step
+    s.valueText:SetText("|cff" .. T.hex.text .. format(fmt, v) .. "|r")
+    if userInput and onChange then onChange(v) end
+  end)
+  sl:SetScript("OnMouseWheel", function(s, delta)
+    local v = max(lo, min(hi, (s:GetValue() or lo) + delta * step))
+    s:SetValue(v)
+    if onChange then onChange(v) end
+  end)
+  return sl
 end
 
 ------------------------------------------------------------------------

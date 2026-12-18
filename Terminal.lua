@@ -290,11 +290,11 @@ end
 ------------------------------------------------------------------------
 -- UI helpers
 ------------------------------------------------------------------------
-local W, H = 980, 680
+local W, H = 1000, 680
 local HEADER_H = 78
-local CW = 944
-local CARD_W = 308
-local CARD_GAP = 10
+local CW = 964
+local CARD_W = 314
+local CARD_GAP = 11
 
 local function makePanel(parent, bg, border)
   local f = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -446,10 +446,18 @@ function Terminal:Create()
   sub:SetText("|cff" .. T.hex.muted .. "WoW: Forever · lowest unit price · supply = total units listed|r")
   self.subText = sub
 
-  local closeBtn = makeActionBtn(f, "x", 22, 22, function() f:Hide() end)
-  closeBtn:SetPoint("TOPRIGHT", -12, -12)
-  local refreshBtn = makeActionBtn(f, "Refresh", 64, 22, function() self:Update() end)
+  local closeBtn = CT.MakeCloseButton(f, function()
+    f:Hide()
+    self:ClearSelection()
+    if ns.Lookup and ns.Lookup.HideIfDocked then ns.Lookup:HideIfDocked(f) end
+  end)
+  closeBtn:SetPoint("TOPRIGHT", -12, -13)
+  local refreshBtn = CT.MakeButton(f, "Refresh", 66, 22, { onClick = function() self:Update() end })
   refreshBtn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+  f:HookScript("OnHide", function()
+    self:ClearSelection()
+    if ns.Lookup and ns.Lookup.HideIfDocked then ns.Lookup:HideIfDocked(f) end
+  end)
   self.closeBtn, self.refreshBtn = closeBtn, refreshBtn
 
   local snapLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -589,6 +597,8 @@ function Terminal:Create()
     bg:SetAllPoints(row)
     local rc = (i % 2 == 1) and T.oddRowBg or T.panelBg
     bg:SetColorTexture(rc[1], rc[2], rc[3], 1)
+    row.bg = bg
+    row.baseBg = rc
 
     local div = row:CreateTexture(nil, "BORDER")
     div:SetColorTexture(T.divider[1], T.divider[2], T.divider[3], 1)
@@ -662,7 +672,7 @@ function Terminal:Create()
     row:SetScript("OnEnter", function(b) showItemTooltip(b, b.stats, hdef.group) end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row:SetScript("OnClick", function()
-      if ns.Lookup and ns.Lookup.ShowItem then ns.Lookup:ShowItem(hdef.id) end
+      self:SelectItem(hdef.id, false)
     end)
     self.herbRows[i] = row
   end
@@ -713,11 +723,11 @@ function Terminal:Create()
       fs:SetJustifyH(align or "LEFT")
       fs:SetText("|cff" .. T.hex.header .. txt .. "|r")
     end
-    chdr("CONSUMABLE", 8, 92, "LEFT")
-    chdr("PRICE", 100, 66, "RIGHT")
-    chdr("Δ BASE", 168, 52, "CENTER")
-    chdr("TREND", 222, 46, "CENTER")
-    chdr("QTY", 268, 34, "RIGHT")
+    chdr("CONSUMABLE", 7, 122, "LEFT")
+    chdr("PRICE", 130, 66, "RIGHT")
+    chdr("Δ BASE", 198, 46, "CENTER")
+    chdr("TREND", 245, 34, "CENTER")
+    chdr("QTY", 280, 30, "RIGHT")
 
     card.rows = {}
     for ii, idef in ipairs(rdef.items) do
@@ -725,6 +735,12 @@ function Terminal:Create()
       local row = CreateFrame("Button", nil, card)
       row:SetSize(CARD_W - 2, 34)
       row:SetPoint("TOPLEFT", 1, ry)
+
+      local rbg = row:CreateTexture(nil, "BACKGROUND")
+      rbg:SetAllPoints(row)
+      rbg:SetColorTexture(T.panelBg[1], T.panelBg[2], T.panelBg[3], 1)
+      row.bg = rbg
+      row.baseBg = T.panelBg
 
       if ii < #rdef.items then
         local rdiv = row:CreateTexture(nil, "BORDER")
@@ -735,27 +751,27 @@ function Terminal:Create()
       end
 
       local nm = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      nm:SetPoint("LEFT", 7, 0)
-      nm:SetWidth(92)
+      nm:SetPoint("LEFT", 6, 0)
+      nm:SetWidth(122)
       nm:SetJustifyH("LEFT")
       nm:SetWordWrap(false)
       row.nameFS = nm
 
       local pr = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      pr:SetPoint("LEFT", 99, 0)
+      pr:SetPoint("LEFT", 129, 0)
       pr:SetWidth(66)
       pr:SetJustifyH("RIGHT")
       row.priceFS = pr
 
-      row.baseBadge = makeBadge(row, 50, 18)
-      row.baseBadge:SetPoint("LEFT", 168, 0)
+      row.baseBadge = makeBadge(row, 46, 18)
+      row.baseBadge:SetPoint("LEFT", 197, 0)
 
-      row.spark = ns.Graph.Create(row, 44, 22, false, true)
-      row.spark:SetPoint("LEFT", 222, 0)
+      row.spark = ns.Graph.Create(row, 34, 22, false, true)
+      row.spark:SetPoint("LEFT", 244, 0)
 
       local qt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      qt:SetPoint("LEFT", 267, 0)
-      qt:SetWidth(34)
+      qt:SetPoint("LEFT", 279, 0)
+      qt:SetWidth(30)
       qt:SetJustifyH("RIGHT")
       row.qtyFS = qt
 
@@ -763,7 +779,7 @@ function Terminal:Create()
       row:SetScript("OnEnter", function(b) showItemTooltip(b, b.stats, idef.note) end)
       row:SetScript("OnLeave", function() GameTooltip:Hide() end)
       row:SetScript("OnClick", function()
-        if ns.Lookup and ns.Lookup.ShowItem then ns.Lookup:ShowItem(idef.id, nil, true) end
+        self:SelectItem(idef.id, true)
       end)
       card.rows[ii] = row
     end
@@ -886,7 +902,7 @@ function Terminal:Update()
 
   -- Header snapshot timestamp
   if feed and feed.updated then
-    self.snapTime:SetText("|cff" .. T.hex.title .. CT.MelStamp(feed.updated) .. "|r  |cff" .. T.hex.muted .. "AEDT|r")
+    self.snapTime:SetText("|cff" .. T.hex.title .. CT.MelStamp(feed.updated) .. "|r")
   else
     self.snapTime:SetText("|cff" .. T.hex.dim .. "No feed loaded|r")
   end
@@ -909,7 +925,7 @@ function Terminal:Update()
   end
 
   if sampleBaseT then
-    self.baseInfo:SetText("|cff" .. T.hex.dim .. "Comparing against " .. CT.MelStamp(sampleBaseT) .. " AEDT|r")
+    self.baseInfo:SetText("|cff" .. T.hex.dim .. "Comparing against " .. CT.MelStamp(sampleBaseT) .. "|r")
   else
     self.baseInfo:SetText("|cff" .. T.hex.dim .. "Waiting for feed history|r")
   end
@@ -1022,9 +1038,56 @@ function Terminal:Open()
   self:Update()
 end
 
+function Terminal:PaintSelection()
+  local T = CT.THEME
+  local sel = self.selectedID
+  for _, row in ipairs(self.herbRows or {}) do
+    if row.bg then
+      local c = (sel and row.def.id == sel) and T.rowSelectedBg or row.baseBg
+      row.bg:SetColorTexture(c[1], c[2], c[3], 1)
+    end
+  end
+  for _, card in ipairs(self.roleCards or {}) do
+    for _, row in ipairs(card.rows or {}) do
+      if row.bg then
+        local c = (sel and row.def.id == sel) and T.rowSelectedBg or row.baseBg
+        row.bg:SetColorTexture(c[1], c[2], c[3], 1)
+      end
+    end
+  end
+end
+
+function Terminal:ClearSelection()
+  self.selectedID = nil
+  self:PaintSelection()
+end
+
+function Terminal:SelectItem(id, isCraft)
+  self.selectedID = id
+  self:PaintSelection()
+  if not (ns.Lookup and ns.Lookup.ShowDocked) then return end
+  -- Keep both Terminal and the docked detail panel inside the screen horizontally.
+  if self.frame and self.frame.GetRight and self.frame.GetLeft and UIParent and UIParent.GetWidth then
+    local uiW = UIParent:GetWidth()
+    local right = self.frame:GetRight()
+    local left = self.frame:GetLeft()
+    local top = self.frame.GetTop and self.frame:GetTop()
+    local lookupW = 560
+    if uiW and right and left and top and (right + 6 + lookupW) > (uiW - 8) then
+      local shift = (right + 6 + lookupW) - (uiW - 8)
+      local newLeft = max(8, left - shift)
+      self.frame:ClearAllPoints()
+      self.frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", newLeft, top)
+    end
+  end
+  ns.Lookup:ShowDocked(id, self.frame, isCraft)
+end
+
 function Terminal:Toggle()
   if self.frame and self.frame:IsShown() then
     self.frame:Hide()
+    self:ClearSelection()
+    if ns.Lookup and ns.Lookup.HideIfDocked then ns.Lookup:HideIfDocked(self.frame) end
   else
     self:Open()
   end
