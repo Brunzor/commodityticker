@@ -449,7 +449,7 @@ function UI:ApplyLayout() for _, b in ipairs(self.bars) do if b.active then b:Ap
 
 local function emptyText(index)
   local c = CT:BarCfg(index)
-  if c.sources and c.sources.profession and not (CT.profs and #CT.profs > 0) then
+  if c.sources and c.sources.gatherable and not (CT.profs and #CT.profs > 0) then
     return "|cff9d9d9dNo professions detected - right-click for settings|r"
   end
   return "|cff9d9d9dNothing on this ticker - right-click for settings|r"

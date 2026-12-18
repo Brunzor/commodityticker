@@ -257,32 +257,44 @@ end
 function Lookup:Undock()
   if not self.dockedTo then return end
   self.dockedTo = nil
-  if self.frame then
-    self.frame:SetMovable(true)
-    if self.frame.SetClampedToScreen then self.frame:SetClampedToScreen(true) end
-    self.frame:ClearAllPoints()
-    self.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-  end
+  if self.frame then CT.UndockWindow(self.frame, { "CENTER", "CENTER", 0, 80 }) end
   if self.termBtn then self.termBtn:Show() end
 end
 
+-- 3.0.3: dock beside `host` (Terminal, Settings or Best Farm). The Terminal button is
+-- hidden only while docked to the Terminal.
 function Lookup:AnchorDocked(anchorFrame)
   if not (self.frame and anchorFrame) then return end
   self.dockedTo = anchorFrame
-  self.frame:SetMovable(false)
-  -- Screen clamping can shove a docked panel away from the Terminal's top-right
-  -- corner (e.g. when it would reach past the bottom or right edge). While docked
-  -- the anchor alone decides the position.
-  if self.frame.SetClampedToScreen then self.frame:SetClampedToScreen(false) end
-  self.frame:ClearAllPoints()
-  self.frame:SetPoint("TOPLEFT", anchorFrame, "TOPRIGHT", 6, 0)
-  if self.termBtn then self.termBtn:Hide() end
+  CT.DockBeside(self.frame, anchorFrame)
+  self:SyncTermBtn()
 end
 
--- Re-apply the dock anchor (used on every show, so nothing can leave the panel
--- at a stale standalone position while it is docked).
+function Lookup:SyncTermBtn()
+  if not self.termBtn then return end
+  local host = self.frame and self.frame.ctDockHost
+  if host and host == _G.CommodityTickerTerminalFrame then self.termBtn:Hide() else self.termBtn:Show() end
+end
+
+-- Auto-dock beside an open CommodityTicker window (Terminal / Settings / Best Farm),
+-- or go back to the standalone centred position when none is open.
+function Lookup:AutoDock()
+  self:Create()
+  local host = CT.AutoDock(self.frame, "lookup", { "CENTER", "CENTER", 0, 80 })
+  self.dockedTo = host
+  if not self.dockHooked then
+    self.dockHooked = true
+    self.frame:HookScript("OnShow", function() self:ReanchorDocked() end)
+  end
+  self:SyncTermBtn()
+  return host
+end
+
 function Lookup:ReanchorDocked()
-  if self.dockedTo and self.frame then self:AnchorDocked(self.dockedTo) end
+  local f = self.frame
+  if f and f.ctDockHost and f.ctDockHost.IsShown and f.ctDockHost:IsShown() then
+    self:AnchorDocked(f.ctDockHost)
+  end
 end
 
 function Lookup:ShowDocked(id, anchorFrame, isCraft)
@@ -290,29 +302,37 @@ function Lookup:ShowDocked(id, anchorFrame, isCraft)
   self.id = id
   self.isCraft = isCraft and true or false
   self.statusText = nil
-  self:AnchorDocked(anchorFrame)
+  CT.TrackDockWindow(self.frame)
+  if anchorFrame then self:AnchorDocked(anchorFrame) else self:AutoDock() end
   if not self.dockHooked then
     self.dockHooked = true
     self.frame:HookScript("OnShow", function() self:ReanchorDocked() end)
   end
   self.frame:Show()
-  self:AnchorDocked(anchorFrame) -- after Show: OnShow hooks from elsewhere cannot move it
+  if anchorFrame then self:AnchorDocked(anchorFrame) else self:AutoDock() end
   if self.frame.Raise then self.frame:Raise() end
   self:Update()
-  if self.termBtn and self.dockedTo then self.termBtn:Hide() end
+  self:SyncTermBtn()
 end
 
 function Lookup:HideIfDocked(anchorFrame)
-  if self.dockedTo and (not anchorFrame or self.dockedTo == anchorFrame) then
-    self:Undock()
-    if self.frame and self.frame:IsShown() then self.frame:Hide() end
+  local host = self.frame and self.frame.ctDockHost
+  if (self.dockedTo or host) and (not anchorFrame or self.dockedTo == anchorFrame or host == anchorFrame) then
+    self.dockedTo = nil
+    if self.frame then
+      CT.UndockWindow(self.frame)
+      self.frame.ctDockedBefore = true
+      if self.frame:IsShown() then self.frame:Hide() end
+    end
+    if self.termBtn then self.termBtn:Show() end
   end
 end
 
 function Lookup:Open()
   self:Create()
-  self:Undock()
+  self:AutoDock()
   self.frame:Show()
+  self:AutoDock()
   if self.frame.Raise then self.frame:Raise() end
   if not self.id then self:ShowEmpty() end
   self.box:SetFocus()
@@ -401,11 +421,13 @@ end
 
 function Lookup:ShowItem(id, statusText, isCraft)
   self:Create()
-  self:Undock()
+  self:AutoDock()
   self.id = id
   self.isCraft = isCraft and true or false
   self.statusText = statusText
   self.frame:Show()
+  self:AutoDock() -- after Show, so an OnShow handler cannot leave it over the host
+  if self.frame.Raise then self.frame:Raise() end
   self:Update()
 end
 

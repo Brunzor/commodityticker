@@ -43,7 +43,7 @@ local DEFAULTS = {
   graphRange = 14,     -- lookup graph time window in days (1, 3, 7, 14 or 30)
   point = { "TOP", "TOP", 0, -95 }, -- below the top-centre HUD widgets, above error text and zone text
 }
-CT.VERSION = "3.0.2"
+CT.VERSION = "3.0.3"
 CT.DEFAULT_POINT = { "TOP", "TOP", 0, -95 }
 CT.OLD_DEFAULT_POINT = { "TOP", "TOP", 0, -4 }  -- 2.0.0 and HerbTicker: covered top-of-screen text
 
@@ -2201,7 +2201,7 @@ local HELP = {
   "/commodity track <item> || untrack <item> || tracked - keep items on the ticker (Auctionator + feed prices)",
   "Tickers: /commodity bars - list them; bar <n or name> - pick the ticker the commands below change; bar new <name>; bar rename <name>; bar delete",
   "/commodity add <item> || remove <item>  - put an item on / take it off the picked ticker",
-  "/commodity list profession||now||later||both||custom (combine with +) - what the picked ticker shows; /commodity profs - your professions",
+  "/commodity list high||gather||both||custom (combine with +) - what the picked ticker shows: high-level farmables, gatherable by your professions; /commodity profs - your professions",
   "Move: drag the ticker, or Esc > Edit Mode. List view: drag the right or bottom edge (or the corner) to resize. /commodity editmode for status.",
   "/commodity show || hide || toggle || lock || unlock || reset  - the picked ticker (lock/unlock = dragging outside Edit Mode)",
   "/commodity mode scroll||rotate||list, speed <px/s>, width <px>, scale <0.5-2>  - the picked ticker",
@@ -2224,9 +2224,9 @@ local function onOff(v) return v and "|cff20ff20on|r" or "|cffff4040off|r" end
 
 local function sourcesText(c)
   local t = {}
-  if c.sources.profession then t[#t + 1] = "profession picks" end
-  if c.sources.now then t[#t + 1] = "level-38 preset" end
-  if c.sources.later then t[#t + 1] = "level-50+ preset" end
+  local src = c.sources or {}
+  if src.highLevel then t[#t + 1] = "high-level farmable items" end
+  if src.gatherable then t[#t + 1] = "gatherable by your professions" end
   t[#t + 1] = "your added items"
   return table.concat(t, " + ")
 end
@@ -2272,14 +2272,15 @@ function CT:ListCommand(c, rest)
       #names > 25 and ", ..." or ""))
     return
   end
-  local want, okAny = { profession = false, now = false, later = false }, false
+  local want, okAny = { highLevel = false, gatherable = false }, false
   for tok in rest:gmatch("[^%s%+,]+") do
-    if tok == "profession" or tok == "professions" or tok == "prof" then want.profession = true; okAny = true
-    elseif tok == "now" then want.now = true; okAny = true
-    elseif tok == "later" then want.later = true; okAny = true
-    elseif tok == "both" or tok == "all" then want.now, want.later = true, true; okAny = true
+    if tok == "gather" or tok == "gatherable" or tok == "profession" or tok == "professions" or tok == "prof" or tok == "now" then
+      want.gatherable = true; okAny = true
+    elseif tok == "high" or tok == "highlevel" or tok == "high-level" or tok == "later" then
+      want.highLevel = true; okAny = true
+    elseif tok == "both" or tok == "all" then want.highLevel, want.gatherable = true, true; okAny = true
     elseif tok == "custom" or tok == "none" or tok == "mine" then okAny = true
-    else CT.Print("use: /commodity list profession||now||later||both||custom (combine with +)"); return end
+    else CT.Print("use: /commodity list high||gather||both||custom (combine with +)"); return end
   end
   if okAny then c.sources = want end
   CT.Print("ticker \"" .. self:BarName(self:TargetBar()) .. "\" shows: " .. sourcesText(c))
@@ -2510,3 +2511,149 @@ SLASH_COMMODITYTICKER3 = "/cticker"
 SLASH_COMMODITYTICKER4 = "/herbticker"
 SLASH_COMMODITYTICKER5 = "/hticker"
 SlashCmdList["COMMODITYTICKER"] = function(msg) CT:Slash(msg) end
+
+------------------------------------------------------------------------
+-- 3.0.3: shared side-docking for Lookup and Best Farm, so they never open on top
+-- of another CommodityTicker window.
+------------------------------------------------------------------------
+CT.DOCK_GAP = 6
+CT.DOCK_HOSTS = {
+  lookup = { "CommodityTickerTerminalFrame", "CommodityTickerSettingsFrame", "CommodityTickerFarmFrame" },
+  farm = { "CommodityTickerTerminalFrame", "CommodityTickerSettingsFrame", "CommodityTickerLookupFrame" },
+}
+
+local function frameShown(f) return f and f.IsShown and f:IsShown() and true or false end
+
+-- Remember which CommodityTicker window was shown / clicked most recently.
+function CT.NoteWindowActive(f)
+  if not f then return end
+  CT.dockSeq = (CT.dockSeq or 0) + 1
+  f.ctActiveSeq = CT.dockSeq
+end
+
+function CT.TrackDockWindow(f)
+  if not f or f.ctDockTracked then return end
+  f.ctDockTracked = true
+  f:HookScript("OnShow", function(self) CT.NoteWindowActive(self) end)
+  f:HookScript("OnMouseDown", function(self) CT.NoteWindowActive(self) end)
+  f:HookScript("OnHide", function(self) CT.CloseDockedTo(self) end)
+end
+
+-- Would anchoring `win` to `host` create a loop (host is docked to win, directly or through others)?
+local function dockChainReaches(host, win)
+  local seen, f = {}, host
+  while f and not seen[f] do
+    if f == win then return true end
+    seen[f] = true
+    f = f.ctDockHost
+  end
+  return false
+end
+
+local function rootHost(f)
+  local seen = {}
+  while f and f.ctDockHost and frameShown(f.ctDockHost) and not seen[f] do
+    seen[f] = true
+    f = f.ctDockHost
+  end
+  return f
+end
+
+-- Pick the host for `win` (kind = "lookup" | "farm"): the first visible candidate in
+-- priority order (Lookup: Terminal, Settings, Best Farm; Farm: Terminal, Settings, Lookup).
+-- Never a window docked (transitively) to win.
+function CT.FindDockHost(win, kind)
+  local best, bestSeq
+  for _, name in ipairs(CT.DOCK_HOSTS[kind] or {}) do
+    local f = _G[name]
+    if f and f ~= win and frameShown(f) then
+      if dockChainReaches(f, win) then f = rootHost(f) end
+      if f and f ~= win and frameShown(f) and not dockChainReaches(f, win) then
+        best = f -- first visible candidate in priority order
+        break
+      end
+    end
+  end
+  return best
+end
+
+-- Dock win beside host: right side (+6) preferred; nudge an undocked host left if that
+-- makes the right side fit; otherwise dock on the left side (-6).
+function CT.DockBeside(win, host, forceSide)
+  if not (win and host) then return end
+  local gap = CT.DOCK_GAP
+  local side = forceSide or "right"
+  if not forceSide then
+    local uiW = UIParent and UIParent.GetWidth and UIParent:GetWidth()
+    local right = host.GetRight and host:GetRight()
+    local left = host.GetLeft and host:GetLeft()
+    local top = host.GetTop and host:GetTop()
+    local w = (win.GetWidth and win:GetWidth()) or 0
+    if uiW and right and left and w > 0 and (right + gap + w) > (uiW - 8) then
+      local need = (right + gap + w) - (uiW - 8)
+      if not host.ctDockHost and top and (left - need) >= 8 then
+        host:ClearAllPoints()
+        host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left - need, top)
+      elseif (left - gap - w) >= 8 then
+        side = "left"
+      end
+    end
+  end
+  win.ctDockHost = host
+  win.ctDockSide = side
+  if win.SetMovable then win:SetMovable(false) end
+  if win.SetClampedToScreen then win:SetClampedToScreen(false) end
+  win:ClearAllPoints()
+  if side == "left" then
+    win:SetPoint("TOPRIGHT", host, "TOPLEFT", -gap, 0)
+  else
+    win:SetPoint("TOPLEFT", host, "TOPRIGHT", gap, 0)
+  end
+  return side
+end
+
+function CT.UndockWindow(win, point)
+  if not win then return end
+  win.ctDockHost, win.ctDockSide = nil, nil
+  if win.SetMovable then win:SetMovable(true) end
+  if win.SetClampedToScreen then win:SetClampedToScreen(true) end
+  if point then
+    win:ClearAllPoints()
+    win:SetPoint(point[1], UIParent, point[2], point[3], point[4])
+  end
+end
+
+-- Host closed: hide windows docked to it (and anything docked to those).
+function CT.CloseDockedTo(host)
+  if not host then return end
+  for _, name in ipairs({ "CommodityTickerLookupFrame", "CommodityTickerFarmFrame" }) do
+    local f = _G[name]
+    if f and f ~= host and f.ctDockHost == host then
+      f.ctDockHost, f.ctDockSide = nil, nil
+      f.ctDockedBefore = true -- next standalone open returns to its normal position
+      if f.SetMovable then f:SetMovable(true) end
+      if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+      if f:IsShown() then f:Hide() end
+    end
+  end
+  if host == _G.CommodityTickerLookupFrame and ns.Lookup then
+    ns.Lookup.dockedTo = nil
+    if ns.Lookup.termBtn then ns.Lookup.termBtn:Show() end
+  end
+end
+
+-- Dock `win` beside the best open host, or restore its standalone position.
+-- Returns the host frame, or nil when standalone.
+function CT.AutoDock(win, kind, standalonePoint)
+  if not win then return nil end
+  CT.TrackDockWindow(win)
+  local host = CT.FindDockHost(win, kind)
+  if host then
+    CT.DockBeside(win, host)
+    return host
+  end
+  local wasDocked = win.ctDockHost ~= nil or win.ctDockedBefore
+  win.ctDockedBefore = nil
+  CT.UndockWindow(win, wasDocked and standalonePoint or nil)
+  return nil
+end

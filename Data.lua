@@ -93,3 +93,50 @@ ns.LISTS = {
     { id = 18401,  name = "Nostro's Compendium of Dragon Slaying" },
   },
 }
+
+-- 3.0.3: "High-level farmable items" - endgame / high-level farmable commodities only
+-- (no low-level mats, vendor goods, crafted bars or quest items).
+ns.HIGH_LEVEL = {
+  -- High-level herbs (Classic + Forever endgame)
+  { id = 13468,  name = "Black Lotus" },
+  { id = 249274, name = "Stranglevine" },
+  { id = 13467,  name = "Icecap" },
+  { id = 13466,  name = "Plaguebloom" },
+  { id = 13465,  name = "Mountain Silversage" },
+  { id = 8845,   name = "Ghost Mushroom" },
+  { id = 13463,  name = "Dreamfoil" },
+  { id = 8846,   name = "Gromsblood" },
+  { id = 13464,  name = "Golden Sansam" },
+  { id = 248822, name = "Death Lotus" },
+  { id = 248821, name = "Demonsage" },
+  { id = 248823, name = "Marefoil" },
+  -- High-tier ore and crystals
+  { id = 10620,  name = "Thorium Ore" },
+  { id = 11370,  name = "Dark Iron Ore" },
+  { id = 12363,  name = "Arcane Crystal" },
+  -- Elemental reagents and high-level farm drops
+  { id = 7067,   name = "Elemental Earth" },
+  { id = 7068,   name = "Elemental Fire" },
+  { id = 7069,   name = "Elemental Air" },
+  { id = 7070,   name = "Elemental Water" },
+  { id = 7075,   name = "Core of Earth" },
+  { id = 7076,   name = "Essence of Earth" },
+  { id = 7077,   name = "Heart of Fire" },
+  { id = 7078,   name = "Essence of Fire" },
+  { id = 7079,   name = "Globe of Water" },
+  { id = 7080,   name = "Essence of Water" },
+  { id = 7081,   name = "Breath of Wind" },
+  { id = 7082,   name = "Essence of Air" },
+  { id = 12803,  name = "Living Essence" },
+  { id = 12808,  name = "Essence of Undeath" },
+  { id = 12811,  name = "Righteous Orb" },
+  { id = 11184,  name = "Blue Power Crystal" },
+  { id = 11185,  name = "Green Power Crystal" },
+  { id = 11186,  name = "Red Power Crystal" },
+  { id = 11188,  name = "Yellow Power Crystal" },
+  -- High-tier leather and cloth
+  { id = 8170,   name = "Rugged Leather" },
+  { id = 15417,  name = "Devilsaur Leather" },
+  { id = 14047,  name = "Runecloth" },
+  { id = 14256,  name = "Felcloth" },
+}

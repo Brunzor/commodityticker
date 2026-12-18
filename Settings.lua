@@ -23,16 +23,15 @@ local function cfg() return CT:BarCfg(S.bar or 1) end
 local NEXT_MODE = { scroll = "rotate", rotate = "list", list = "scroll" }
 
 local SOURCE_CLEAN = {
-  profession = "Profession picks",
-  now        = "Level 38 preset",
-  later      = "Level 50+ preset",
+  highLevel  = "High-level farmable items",
+  gatherable = "Gatherable by your professions",
 }
 
 local function shortTag(row)
+  if row.tag then return row.tag end
   local n = tostring(row.note or "")
   if n == "added by you" then return "Custom" end
-  if n == "level-38 preset" then return "Lv38" end
-  if n == "level-50+ preset" then return "Lv50+" end
+  if n == "high-level farmable" then return "High-lvl" end
   local prof, skill = n:match("^(%a+)%s+%a+%s+(%d+)")
   if prof and skill then
     local p = prof == "Herbalism" and "Herb" or (prof == "Enchanting" and "Ench" or (prof == "Leatherworking" and "LW" or (prof == "Blacksmithing" and "BS" or (prof == "Engineering" and "Eng" or prof))))
@@ -119,7 +118,7 @@ function S:Create()
   end
   self.newBtn = CT.MakeButton(barCard, "+ New ticker", 96, 22, {
     onClick = function()
-      local i, err = CT:CreateBar(nil, { profession = false, now = false, later = false })
+      local i, err = CT:CreateBar(nil, { highLevel = false, gatherable = true })
       if i then S:Select(i) else CT.Print("can't create a ticker: " .. err) end
     end,
   })
@@ -275,22 +274,25 @@ function S:Create()
   sb:HookScript("OnEditFocusGained", function() S:UpdateSearchHint() end)
   sb:HookScript("OnEditFocusLost", function() S:UpdateSearchHint() end)
   f:SetScript("OnHide", function() S:ResetSearch() end)
+  if CT.TrackDockWindow then CT.TrackDockWindow(f) end -- close Lookup/Farm docked to Settings
   self:UpdateSearchHint()
 
   self.srcCB = {}
   local sy = -34
-  for _, key in ipairs({ "profession", "now", "later" }) do
+  for _, key in ipairs({ "highLevel", "gatherable" }) do
     local cb = CT.MakeCheckBox(itemsCard, SOURCE_CLEAN[key], function(v) CT:SetSource(S.bar, key, v); S:Update() end)
     cb:SetPoint("TOPLEFT", 12, sy)
-    if key == "profession" then
-      cb:HookScript("OnEnter", function(b)
-        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Profession picks")
-        GameTooltip:AddLine("Auto-tracks current-tier herbs, ore, leather, cloth, and enchanting mats for your professions.", 0.85, 0.85, 0.85, true)
-        GameTooltip:Show()
-      end)
-      cb:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    end
+    cb:HookScript("OnEnter", function(b)
+      GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(SOURCE_CLEAN[key])
+      if key == "highLevel" then
+        GameTooltip:AddLine("Endgame herbs, Thorium and Dark Iron ore, Arcane Crystal, elementals, essences, Righteous Orb, power crystals, Rugged and Devilsaur Leather, Runecloth, Felcloth.", 0.85, 0.85, 0.85, true)
+      else
+        GameTooltip:AddLine("Everything you can gather right now with your Herbalism, Mining or Skinning skill.", 0.85, 0.85, 0.85, true)
+      end
+      GameTooltip:Show()
+    end)
+    cb:HookScript("OnLeave", function() GameTooltip:Hide() end)
     self.srcCB[key] = cb
     sy = sy - 20
   end
@@ -532,9 +534,7 @@ function S:Update()
   self.scale:SetValue(c.scale)
   self.speed:SetValue(c.speed)
   for key, cb in pairs(self.srcCB) do cb:SetChecked(c.sources and c.sources[key] and true or false) end
-  local profN = 0
-  for _ in pairs(CT:ProfessionItems()) do profN = profN + 1 end
-  self.profText:SetText(format("|cff%s%s|r |cff%s(%d picks)|r", T.hex.muted, CT:ProfessionSummary(), T.hex.dim, profN))
+  self.profText:SetText("|cff" .. T.hex.muted .. CT:GatherSummary() .. "|r")
   self.updating = false
   self.allItems = CT:Candidates(self.bar)
   self.items = self:Filtered(self.allItems)

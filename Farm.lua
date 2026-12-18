@@ -447,9 +447,16 @@ function Farm:Update()
   self:Draw()
 end
 
+-- 3.0.3: dock beside an open Terminal / Settings / Lookup instead of covering it.
+function Farm:AutoDock()
+  if self.frame then CT.AutoDock(self.frame, "farm", { "CENTER", "CENTER", 0, 60 }) end
+end
+
 function Farm:Open()
   self:Create()
+  self:AutoDock()
   self.frame:Show()
+  self:AutoDock()
   if self.frame.Raise then self.frame:Raise() end
   CT:ScheduleAuctionatorImport("farm")
   self:Update()

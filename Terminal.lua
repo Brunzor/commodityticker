@@ -458,6 +458,7 @@ function Terminal:Create()
     self:ClearSelection()
     if ns.Lookup and ns.Lookup.HideIfDocked then ns.Lookup:HideIfDocked(f) end
   end)
+  if CT.TrackDockWindow then CT.TrackDockWindow(f) end -- close Farm docked to Terminal
   self.closeBtn, self.refreshBtn = closeBtn, refreshBtn
 
   local snapLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

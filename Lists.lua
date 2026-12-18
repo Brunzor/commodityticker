@@ -12,12 +12,14 @@ local format, max, min, floor = string.format, math.max, math.min, math.floor
 CT.MAX_BARS = 4
 CT.BAR_GAP = 26 -- default vertical spacing between bars (bar height 20 + 6)
 
-local PRESETS = { "now", "later" }
+-- 3.0.3: two list options per ticker: highLevel and gatherable (the old presets and
+-- "profession picks" are migrated in CT:MigrateSources303).
+CT.SOURCE_KEYS = { "highLevel", "gatherable" }
 CT.SOURCE_LABELS = {
-  profession = "Profession picks (current-tier herbs/ore/leather/cloth/enchanting mats)",
-  now = "Level-38 preset (old 'now' list)",
-  later = "Level-50+ preset (old 'later' list)",
+  highLevel = "High-level farmable items",
+  gatherable = "Gatherable by your professions",
 }
+CT.DEFAULT_SOURCES = { highLevel = false, gatherable = true }
 
 ------------------------------------------------------------------------
 -- Bars (tickers)
@@ -85,7 +87,7 @@ end
 
 function CT:EnsureBar(c, i)
   for k, v in pairs(BAR_DEFAULTS) do if c[k] == nil then c[k] = v end end
-  c.sources = c.sources or { profession = true }
+  c.sources = c.sources or { highLevel = false, gatherable = true }
   c.removed = c.removed or {}
   c.items = c.items or {}
   c.point = c.point or CT.DefaultBarPoint(i)
@@ -122,7 +124,7 @@ function CT:CreateBar(name, sources)
   local i = self:NumBars() + 1
   local c = self:EnsureBar({}, i)
   c.name = (name and name ~= "") and name or ("Ticker " .. i)
-  c.sources = sources or { profession = false, now = false, later = false }
+  c.sources = sources or { highLevel = false, gatherable = false }
   s.bars[#s.bars + 1] = c
   self.targetBar = i
   if ns.UI and ns.UI.ready then ns.UI:SyncBars() end
@@ -263,6 +265,58 @@ function CT:UnverifiedItems()
   return out
 end
 
+-- 3.0.3 "Gatherable by your professions": every item the character can gather right now
+-- with Herbalism, Mining or Skinning (required skill <= current skill). Gathered goods only:
+-- herbs, ore, stone, gems/minerals from veins, raw leather/hides/scales. Smelted bars are not gathered.
+-- Forever bonus herbs use the skill of the lowest node that drops them (wiki.gg Forever herbalism):
+--   Frilled Lichen 15 (Earthroot+), Rosecap 150 (Liferoot+), Stranglevine 230 (Sungrass+),
+--   Demonsage / Marefoil 300, Death Lotus 300 (Hyjal herb bonus).
+CT.FOREVER_GATHER = {
+  [182] = { [249399] = 15, [249424] = 150, [249274] = 230, [248821] = 300, [248823] = 300, [248822] = 300 },
+}
+CT.GATHER_LINES = { [182] = "Herb", [186] = "Mine", [393] = "Skin" }
+local NOT_GATHERED = { bar = true }
+function CT:GatherableItems()
+  local out = {}
+  local data = ns.PROF_DATA and ns.PROF_DATA.professions or {}
+  local picks = ns.PROF_PICKS or {}
+  for _, p in ipairs(self.profs or {}) do
+    local d, classes = data[p.line], picks[p.line]
+    if d and classes and CT.GATHER_LINES[p.line] then
+      local skill = p.skill or 0
+      local function consider(id, need)
+        if type(need) == "number" and need <= skill and (not out[id] or need > out[id].skill) then
+          out[id] = { skill = need, prof = d.name, line = p.line, class = classes[id] }
+        end
+      end
+      for id, need in pairs(d.items or {}) do
+        if classes[id] and not NOT_GATHERED[classes[id]] then consider(id, need) end
+      end
+      for id, need in pairs(CT.FOREVER_GATHER[p.line] or {}) do consider(id, need) end
+    end
+  end
+  return out
+end
+
+-- Gathering professions only, with how many items each can gather now.
+function CT:GatherSummary()
+  local parts = {}
+  local items = self:GatherableItems()
+  for _, p in ipairs(self.profs or {}) do
+    if CT.GATHER_LINES[p.line] then
+      local n = 0
+      for _, info in pairs(items) do if info.line == p.line then n = n + 1 end end
+      parts[#parts + 1] = format("%s %d (%d gatherable)", p.name, p.skill or 0, n)
+    end
+  end
+  if #parts == 0 then return "No gathering professions detected" end
+  return table.concat(parts, "  ·  ")
+end
+
+function CT:HighLevelItems()
+  return ns.HIGH_LEVEL or {}
+end
+
 function CT:ProfessionSummary()
   if not self.profs or #self.profs == 0 then
     return self.profAPI and "no primary gathering/crafting profession found" or "profession info not available on this client"
@@ -295,10 +349,13 @@ end
 -- Watch lists
 ------------------------------------------------------------------------
 function CT:DefaultEntry(id)
-  for _, listName in ipairs(PRESETS) do
+  for _, listName in ipairs({ "now", "later" }) do
     for _, e in ipairs(ns.LISTS[listName]) do
       if e.id == id then return e, listName end
     end
+  end
+  for _, e in ipairs(ns.HIGH_LEVEL or {}) do
+    if e.id == id then return e, "highLevel" end
   end
 end
 
@@ -339,21 +396,19 @@ function CT:BarEntries(i, profItems)
   end
   local src = c.sources or {}
   local removed = c.removed or {}
-  if src.profession then
-    profItems = profItems or self:ProfessionItems()
+  if src.gatherable then
+    local gi = self:GatherableItems()
     local p = {}
-    for id, info in pairs(profItems) do
+    for id, info in pairs(gi) do
       if not removed[id] then p[#p + 1] = { id = id, skill = info.skill, prof = info.prof } end
     end
     -- highest skill first: what you've just unlocked is what you're farming/using now
     table.sort(p, function(a, b) if a.skill ~= b.skill then return a.skill > b.skill end return a.id < b.id end)
     for _, e in ipairs(p) do push(e.id, self:ProfessionDataName(e.id) or self:ItemName(e.id), "profession", { prof = e.prof, skill = e.skill }) end
   end
-  for _, listName in ipairs(PRESETS) do
-    if src[listName] then
-      for _, e in ipairs(ns.LISTS[listName]) do
-        if not removed[e.id] then push(e.id, e.name, listName) end
-      end
+  if src.highLevel then
+    for _, e in ipairs(self:HighLevelItems()) do
+      if not removed[e.id] then push(e.id, e.name, "highLevel") end
     end
   end
   local items = self:BarItems(i)
@@ -369,7 +424,7 @@ end
 function CT:Watched(i)
   if i then return self:BarEntries(i) end
   local out, seen = {}, {}
-  local prof = self:ProfessionItems()
+  local prof = nil
   for b = 1, self:NumBars() do
     local c = self:BarCfg(b)
     if c.shown or b == 1 then
@@ -467,36 +522,38 @@ function CT:Candidates(i)
   local _, onBar = self:BarEntries(i)
   local c = self:BarCfg(i)
   local removed = c and c.removed or {}
-  local function row(id, group, note, unverified)
+  local function row(id, group, note, tag)
     if seen[id] then return end
     seen[id] = true
     rows[#rows + 1] = { id = id, name = self:ProfessionDataName(id) or self:ItemName(id), on = onBar[id] and true or false,
-      group = group, note = note, unverified = unverified, removed = removed[id] or false }
+      group = group, note = note, tag = tag, removed = removed[id] or false }
   end
-  local function bySkill(t)
-    local p = {}
-    for id, info in pairs(t) do p[#p + 1] = { id = id, info = info } end
-    table.sort(p, function(a, b) if a.info.skill ~= b.info.skill then return a.info.skill > b.info.skill end return a.id < b.id end)
-    return p
+  local g = {}
+  for id, info in pairs(self:GatherableItems()) do g[#g + 1] = { id = id, info = info } end
+  table.sort(g, function(a, b) if a.info.skill ~= b.info.skill then return a.info.skill > b.info.skill end return a.id < b.id end)
+  for _, e in ipairs(g) do
+    row(e.id, 1, format("%s gather %d", e.info.prof, e.info.skill),
+      format("%s %d", CT.GATHER_LINES[e.info.line] or e.info.prof, e.info.skill))
   end
-  for _, e in ipairs(bySkill(self:ProfessionItems())) do
-    row(e.id, 1, format("%s %s %d - current tier", e.info.prof, CLASS_LABEL[e.info.class] or "", e.info.skill))
+  for _, e in ipairs(self:HighLevelItems()) do row(e.id, 2, "high-level farmable", "High-lvl") end
+  for id in pairs(self:BarItems(i)) do row(id, 3, "added by you", "Custom") end
+  -- every other known commodity stays offered so it can still be ticked by hand
+  local rest = {}
+  local function offer(id, name) if not seen[id] then rest[#rest + 1] = { id = id, name = name } end end
+  for _, listName in ipairs({ "now", "later" }) do
+    for _, e in ipairs(ns.LISTS[listName] or {}) do offer(e.id, e.name) end
   end
-  local un = {}
-  for id, pname in pairs(self:UnverifiedItems()) do un[#un + 1] = { id = id, prof = pname } end
-  table.sort(un, function(a, b) return a.id < b.id end)
-  for _, e in ipairs(un) do row(e.id, 2, e.prof .. ": skill not confirmed for Forever - not auto-added", true) end
-  for id in pairs(self:BarItems(i)) do row(id, 3, "added by you") end
-  for _, e in ipairs(bySkill(self:EligibleItems())) do
-    row(e.id, 4, format("%s %s %d", e.info.prof, e.info.kind == "gather" and "gather" or "use", e.info.skill))
+  for id, name in pairs(ns.PROF_DATA and ns.PROF_DATA.names or {}) do offer(id, name) end
+  table.sort(rest, function(a, b) return tostring(a.name) < tostring(b.name) end)
+  for _, e in ipairs(rest) do
+    if not seen[e.id] then
+      seen[e.id] = true
+      rows[#rows + 1] = { id = e.id, name = e.name, on = onBar[e.id] and true or false, group = 4, note = "", tag = "", removed = removed[e.id] or false }
+    end
   end
-  for _, listName in ipairs(PRESETS) do
-    for _, e in ipairs(ns.LISTS[listName]) do row(e.id, 5, listName == "now" and "level-38 preset" or "level-50+ preset") end
-  end
-  return rows -- already in group order
+  return rows
 end
 
-------------------------------------------------------------------------
 -- Settings migration for 2.2.0 (called from InitDB, before defaults are filled)
 ------------------------------------------------------------------------
 function CT:MigrateLists(s)
@@ -516,6 +573,39 @@ function CT:MigrateLists(s)
   for k, c in ipairs(s.bars) do self:EnsureBar(c, k + 1) end
   s.barName = s.barName or "Main"
   CT.EnsureListCols(s)
+  self:MigrateSources303(s)
+end
+
+-- 3.0.3: presets (now / later) and profession picks -> highLevel / gatherable.
+--   later (Level 50+ preset)      -> highLevel
+--   profession picks             -> gatherable
+--   now (Level 38 preset) alone  -> gatherable (the "what I can use now" option)
+-- Per-item removed marks and custom items are left untouched.
+function CT.MigrateBarSources303(c, isMain)
+  if type(c) ~= "table" then return end
+  local src = type(c.sources) == "table" and c.sources or nil
+  if src and (src.highLevel ~= nil or src.gatherable ~= nil) and src.profession == nil and src.now == nil and src.later == nil then
+    src.highLevel = src.highLevel and true or false
+    src.gatherable = src.gatherable and true or false
+    return
+  end
+  local new
+  if src then
+    new = { highLevel = src.later and true or false,
+            gatherable = (src.profession or (src.now and not src.later)) and true or false }
+    if src.highLevel ~= nil then new.highLevel = src.highLevel and true or false end
+    if src.gatherable ~= nil then new.gatherable = src.gatherable and true or false end
+  elseif isMain and type(c.lists) == "table" and (c.lists.later or (c.lists.now == false)) then
+    new = { highLevel = c.lists.later and true or false, gatherable = false }
+  else
+    new = { highLevel = false, gatherable = true }
+  end
+  c.sources = new
+end
+
+function CT:MigrateSources303(s)
+  CT.MigrateBarSources303(s, true)
+  for _, c in ipairs(s.bars or {}) do CT.MigrateBarSources303(c, false) end
 end
 
 ------------------------------------------------------------------------
