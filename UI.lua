@@ -109,9 +109,11 @@ local function newBar(index)
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
   if f.SetBackdrop then
+    local bg = CT.THEME and CT.THEME.panelBg or { 0.047, 0.067, 0.094, 1 }
+    local bd = CT.THEME and CT.THEME.border or { 0.110, 0.145, 0.200, 1 }
     f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    f:SetBackdropColor(0.02, 0.03, 0.03, 0.85) -- compact dark info-bar fill (2.4)
-    f:SetBackdropBorderColor(0.15, 0.6, 0.25, 0.7)
+    f:SetBackdropColor(bg[1], bg[2], bg[3], 1) -- solid opaque trading-terminal bar (3.0.0)
+    f:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1)
   end
 
   -- Fixed-width label and status columns, so the scrolling tape's clip region
@@ -120,7 +122,7 @@ local function newBar(index)
   label:SetPoint("LEFT", f, "LEFT", PAD, 0)
   label:SetWidth(LABEL_W)
   label:SetJustifyH("LEFT")
-  label:SetText(index == 1 and "|cff33ff99CT|r" or ("|cff33ff99CT|r|cff9d9d9d" .. index .. "|r"))
+  label:SetText(index == 1 and "|cff7aa2f7CT|r" or ("|cff7aa2f7CT|r|cff8b95a5" .. index .. "|r"))
   self.label = label
 
   -- Coloured AH badge: green when Auctionator prices are on, orange when they
@@ -258,9 +260,11 @@ function UI:CreateHoverPanel()
   p:SetSize(270, 132)
   p:SetFrameStrata("TOOLTIP")
   if p.SetBackdrop then
+    local bg = CT.THEME and CT.THEME.panelBg or { 0.047, 0.067, 0.094, 1 }
+    local bd = CT.THEME and CT.THEME.border or { 0.110, 0.145, 0.200, 1 }
     p:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    p:SetBackdropColor(0, 0, 0, 1)
-    p:SetBackdropBorderColor(0.15, 0.6, 0.25, 1)
+    p:SetBackdropColor(bg[1], bg[2], bg[3], 1)
+    p:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1)
   end
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 8, -6)
@@ -353,9 +357,11 @@ function UI:CreateReloadButton()
   b:SetSize(64, 18)
   b:SetPoint("LEFT", self.bars[1].frame, "RIGHT", 2, 0)
   if b.SetBackdrop then
+    local bg = CT.THEME and CT.THEME.chipBg or { 0.067, 0.090, 0.133, 1 }
+    local bd = CT.THEME and CT.THEME.preBorder or { 0.478, 0.353, 0.110, 1 }
     b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    b:SetBackdropColor(0.25, 0.15, 0, 0.85)
-    b:SetBackdropBorderColor(1, 0.5, 0, 0.9)
+    b:SetBackdropColor(bg[1], bg[2], bg[3], 1)
+    b:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1)
   end
   local t = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   t:SetPoint("CENTER")
@@ -630,8 +636,8 @@ UI.LIST_STYLE = {
   gap = 6, numGap = 10, markGap = 3, moneyGap = 6, coin = 12, coinPad = 1,
   pad = 5, slack = 4, -- slack: a few px so text never clips
   markSize = 16, scrollW = 8,                          -- 16 px text marks fill the row; slim scrollbar
-  tint = { 1, 1, 1, 0.045 },                           -- alternating row tint
-  head = "|cff7fbf8f",                                 -- column header colour (muted CT green)
+  tint = { 0.051, 0.071, 0.102, 1 },                   -- alternating odd row (#0d121a)
+  head = "|cff7f8a9b",                                 -- column header colour (slate)
 }
 local ST = UI.LIST_STYLE
 UI.ROW_H, UI.HEAD_H = ST.rowH, ST.headH
@@ -795,13 +801,13 @@ function Bar:EnsureListScroll()
   sb:EnableMouseWheel(true)
   local track = sb:CreateTexture(nil, "BACKGROUND")
   track:SetAllPoints()
-  track:SetColorTexture(0.08, 0.12, 0.08, 0.55)
+  track:SetColorTexture(0.090, 0.125, 0.173, 1)
   sb.track = track
   local thumb = CreateFrame("Frame", nil, sb)
   thumb:SetWidth(ST.scrollW)
   local tex = thumb:CreateTexture(nil, "ARTWORK")
   tex:SetAllPoints()
-  tex:SetColorTexture(0.22, 0.72, 0.34, 0.85)
+  tex:SetColorTexture(0.302, 0.608, 0.941, 0.9)
   thumb.tex = tex
   thumb:EnableMouse(true)
   thumb:SetScript("OnMouseDown", function()
@@ -1143,10 +1149,10 @@ function Bar:EnsureListResize()
     g.ctListResize = kind
     local tex = g:CreateTexture(nil, "OVERLAY")
     tex:SetAllPoints()
-    if tex.SetColorTexture then tex:SetColorTexture(0.2, 0.8, 0.4, 0) end
+    if tex.SetColorTexture then tex:SetColorTexture(0.302, 0.608, 0.941, 0) end
     g.tex = tex
     g:SetScript("OnEnter", function(s)
-      if s.tex and s.tex.SetColorTexture then s.tex:SetColorTexture(0.2, 0.8, 0.4, 0.35) end
+      if s.tex and s.tex.SetColorTexture then s.tex:SetColorTexture(0.302, 0.608, 0.941, 0.35) end
       GameTooltip:SetOwner(s, kind == "height" and "ANCHOR_BOTTOM" or "ANCHOR_RIGHT")
       GameTooltip:ClearLines()
       if kind == "width" then
@@ -1160,7 +1166,7 @@ function Bar:EnsureListResize()
     end)
     g:SetScript("OnLeave", function(s)
       if not self.resizingList and s.tex and s.tex.SetColorTexture then
-        s.tex:SetColorTexture(0.2, 0.8, 0.4, 0)
+        s.tex:SetColorTexture(0.302, 0.608, 0.941, 0)
       end
       GameTooltip:Hide()
     end)
@@ -1175,7 +1181,7 @@ function Bar:EnsureListResize()
     local t = parent:CreateTexture(nil, "OVERLAY")
     t:SetSize(w, h)
     t:SetPoint(point, parent, point, 0, 0)
-    if t.SetColorTexture then t:SetColorTexture(0.2, 0.8, 0.4, 0.7) end
+    if t.SetColorTexture then t:SetColorTexture(0.302, 0.608, 0.941, 0.75) end
     return t
   end
   -- Small always-visible L in the corner so the resize grip is findable.
@@ -1274,7 +1280,7 @@ function Bar:StopListResize()
   for _, g in ipairs({ self.resizeW, self.resizeH, self.resizeC }) do
     if g then
       g:SetScript("OnUpdate", nil)
-      if g.tex and g.tex.SetColorTexture then g.tex:SetColorTexture(0.2, 0.8, 0.4, 0) end
+      if g.tex and g.tex.SetColorTexture then g.tex:SetColorTexture(0.302, 0.608, 0.941, 0) end
     end
   end
   CT:Refresh()
@@ -1335,7 +1341,7 @@ function Bar:UpdateAutoBadge()
   local label = self.ahBtn and self.ahBtn.label
   if not label then return end
   if on then
-    label:SetText("|cff33ff99AH|r")
+    label:SetText("|cff4be08eAH|r")
   else
     label:SetText("|cffff8000AH|r")
   end

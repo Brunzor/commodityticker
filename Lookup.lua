@@ -15,14 +15,15 @@ local PAD = 14
 
 local function paintBtn(b, on)
   if not b.SetBackdropColor then return end
+  local T = CT.THEME
   if on then
-    b:SetBackdropColor(0.06, 0.14, 0.09, 0.95)
-    b:SetBackdropBorderColor(0.22, 0.7, 0.32, 0.9)
-    if b.label and b.label.SetTextColor then b.label:SetTextColor(0.85, 1, 0.85) end
+    b:SetBackdropColor(T.btnActiveBg[1], T.btnActiveBg[2], T.btnActiveBg[3], 1)
+    b:SetBackdropBorderColor(T.btnActiveBd[1], T.btnActiveBd[2], T.btnActiveBd[3], 1)
+    if b.label and b.label.SetTextColor then b.label:SetTextColor(T.title[1], T.title[2], T.title[3]) end
   else
-    b:SetBackdropColor(0.05, 0.06, 0.05, 0.85)
-    b:SetBackdropBorderColor(0.25, 0.28, 0.25, 0.5)
-    if b.label and b.label.SetTextColor then b.label:SetTextColor(0.45, 0.5, 0.45) end
+    b:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
+    b:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
+    if b.label and b.label.SetTextColor then b.label:SetTextColor(T.muted[1], T.muted[2], T.muted[3]) end
   end
 end
 
@@ -41,7 +42,8 @@ local function button(parent, text, w)
   paintBtn(b, true)
   b:SetScript("OnEnter", function(self)
     if self.IsEnabled and self:IsEnabled() == false then return end
-    if self.SetBackdropColor then self:SetBackdropColor(0.12, 0.28, 0.16, 0.95) end
+    local T = CT.THEME
+    if self.SetBackdropColor then self:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1) end
   end)
   b:SetScript("OnLeave", function(self)
     paintBtn(self, not (self.IsEnabled and self:IsEnabled() == false))
@@ -76,26 +78,36 @@ function Lookup:Create()
 
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", PAD, -10)
-  title:SetText("|cff33ff99CT|r  Lookup")
+  title:SetText("|cff7aa2f7CT|r  Lookup")
 
   local close = CreateFrame("Button", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
   close:SetSize(18, 18)
   close:SetPoint("TOPRIGHT", -8, -8)
   if close.SetBackdrop then
+    local T = CT.THEME
     close:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    close:SetBackdropColor(0.08, 0.1, 0.08, 0.95)
-    close:SetBackdropBorderColor(0.22, 0.7, 0.32, 0.8)
+    close:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
+    close:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
   end
   local cx = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   cx:SetPoint("CENTER", 0, 1)
-  cx:SetText("|cff99eeaa×|r")
+  cx:SetText("|cff8b95a5x|r")
   close:SetScript("OnClick", function() f:Hide() end)
   close:SetScript("OnEnter", function(self)
-    if self.SetBackdropColor then self:SetBackdropColor(0.18, 0.32, 0.2, 0.95) end
+    local T = CT.THEME
+    if self.SetBackdropColor then self:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1) end
   end)
   close:SetScript("OnLeave", function(self)
-    if self.SetBackdropColor then self:SetBackdropColor(0.08, 0.1, 0.08, 0.95) end
+    local T = CT.THEME
+    if self.SetBackdropColor then self:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1) end
   end)
+
+  local termBtn = button(f, "Terminal", 72)
+  termBtn:SetHeight(18)
+  termBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  termBtn:SetScript("OnClick", function() if ns.Terminal then ns.Terminal:Open() end end)
+  self.termBtn = termBtn
+  f.termBtn = termBtn
 
   local go = button(f, "Look up", 78)
   go:SetPoint("TOPRIGHT", -PAD, -34)
@@ -195,7 +207,8 @@ function Lookup:Create()
       self:Update()
     end)
     b:SetScript("OnEnter", function(btn)
-      if btn.SetBackdropColor then btn:SetBackdropColor(0.12, 0.28, 0.16, 0.95) end
+      local T = CT.THEME
+      if btn.SetBackdropColor then btn:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1) end
     end)
     b:SetScript("OnLeave", function() self:PaintRange() end)
     self.rangeBtns[i] = b
@@ -215,7 +228,8 @@ function Lookup:Create()
   self.tickerBtn:SetPoint("LEFT", self.trackBtn, "RIGHT", 8, 0)
   self.tickerBtn:SetScript("OnEnter", function(b)
     if b.SetBackdropColor and not (b.IsEnabled and b:IsEnabled() == false) then
-      b:SetBackdropColor(0.12, 0.28, 0.16, 0.95)
+      local T = CT.THEME
+      b:SetBackdropColor(T.btnHoverBg[1], T.btnHoverBg[2], T.btnHoverBg[3], 1)
     end
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
     GameTooltip:ClearLines()
@@ -366,9 +380,10 @@ function Lookup:ShowError(msg)
   self.price:SetText(msg or "")
 end
 
-function Lookup:ShowItem(id, statusText)
+function Lookup:ShowItem(id, statusText, isCraft)
   self:Create()
   self.id = id
+  self.isCraft = isCraft and true or false
   self.statusText = statusText
   self.frame:Show()
   self:Update()
@@ -384,8 +399,13 @@ function Lookup:Update()
   if self.icon.SetDesaturated then self.icon:SetDesaturated(not icon) end
   self.name:SetText((CT:IsTracked(id) and "|cff66ccffTracked  |r" or "") .. name)
   self.idText:SetText(format("|cff9d9d9d%d|r", id))
-  local q = CT:Quote(id)
-  local tr = (q and q.price and not q.none) and CT:Trend(id, q) or nil
+  local isCraft = self.isCraft
+  local q = isCraft and CT:CraftQuote(id) or CT:Quote(id)
+  if not q and not isCraft then
+    local cq = CT:CraftQuote(id)
+    if cq then q = cq; isCraft = true end
+  end
+  local tr = (q and q.price and not q.none and not isCraft) and CT:Trend(id, q) or nil
   if q and q.price and not q.none then
     self.price:SetText(CT.Money(q.price))
     self.trendMark:SetText("")
@@ -420,8 +440,17 @@ function Lookup:Update()
   self.status:SetText(status)
   self:PaintRange()
   local days = CT:GraphRange()
-  local all = CT:Series(id)
-  local series = CT:SeriesInRange(id, days)
+  local all = isCraft and CT:CraftFeedPoints(id) or CT:Series(id)
+  local series
+  if isCraft then
+    local cutoff = time() - days * 86400
+    series = {}
+    for _, p in ipairs(all) do
+      if p.t >= cutoff then series[#series + 1] = p end
+    end
+  else
+    series = CT:SeriesInRange(id, days)
+  end
   local now = time()
   local win = { tMin = now - days * 86400, tMax = now }
   if #series == 0 and #all > 0 then
@@ -429,11 +458,21 @@ function Lookup:Update()
   end
   self.graph:SetSeries(series, win)
   self.summary:SetText(ns.Graph.Summary(series) .. format("  ·  %dd view  ·  keeps %d days", days, CT.HISTORY_DAYS))
-  self.trackBtn:Enable()
-  self.trackBtn:SetText(CT:IsTracked(id) and "Stop tracking" or "Track")
-  if self.trackBtn.label then self.trackBtn.label:SetText(self.trackBtn:GetText() or "") end
-  self.tickerBtn:Enable()
-  self.tickerBtn:SetText(CT:OnTicker(id) and "Remove from ticker" or "Add to ticker")
-  if self.tickerBtn.label then self.tickerBtn.label:SetText(self.tickerBtn:GetText() or "") end
-  self.ahBtn:Enable()
+  if isCraft then
+    self.trackBtn:Disable()
+    self.trackBtn:SetText("Craft output")
+    if self.trackBtn.label then self.trackBtn.label:SetText("Craft output") end
+    self.tickerBtn:Disable()
+    self.tickerBtn:SetText("Terminal only")
+    if self.tickerBtn.label then self.tickerBtn.label:SetText("Terminal only") end
+    self.ahBtn:Disable()
+  else
+    self.trackBtn:Enable()
+    self.trackBtn:SetText(CT:IsTracked(id) and "Stop tracking" or "Track")
+    if self.trackBtn.label then self.trackBtn.label:SetText(self.trackBtn:GetText() or "") end
+    self.tickerBtn:Enable()
+    self.tickerBtn:SetText(CT:OnTicker(id) and "Remove from ticker" or "Add to ticker")
+    if self.tickerBtn.label then self.tickerBtn.label:SetText(self.tickerBtn:GetText() or "") end
+    self.ahBtn:Enable()
+  end
 end

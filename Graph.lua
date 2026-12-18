@@ -110,9 +110,11 @@ function Graph.Create(parent, width, height, small, spark)
   local g = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   g:SetSize(width, height)
   if g.SetBackdrop then
+    local bg = (CT.THEME and CT.THEME.pageBg) or { 0.027, 0.035, 0.051, 1 }
+    local bd = (CT.THEME and CT.THEME.border) or { 0.110, 0.145, 0.200, 1 }
     g:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    g:SetBackdropColor(0.03, 0.05, 0.04, 0.9)
-    g:SetBackdropBorderColor(0.2, 0.35, 0.25, 0.9)
+    g:SetBackdropColor(bg[1], bg[2], bg[3], 1)
+    g:SetBackdropBorderColor(bd[1], bd[2], bd[3], 1)
   end
   g.small = small or spark
   g.spark = spark
@@ -250,7 +252,13 @@ function Graph:SetSeries(points, window)
     tMin, tMax = window.tMin, window.tMax
   end
   for _, p in ipairs(points) do pMin = min(pMin, p.p); pMax = max(pMax, p.p) end
-  if pMax == pMin then
+  if window and window.yMinFloorPct and pMax > 0 then
+    local floorRng = max(1, pMax * window.yMinFloorPct)
+    if (pMax - pMin) < floorRng then
+      local mid = (pMax + pMin) / 2
+      pMin, pMax = max(0, mid - floorRng / 2), mid + floorRng / 2
+    end
+  elseif pMax == pMin then
     local pad = max(1, floor(pMax * 0.05))
     pMin, pMax = max(0, pMin - pad), pMax + pad
   end
@@ -261,11 +269,24 @@ function Graph:SetSeries(points, window)
   end
 
   -- faint mid gridline (hidden on tiny sparklines - it just adds noise)
+  local gridIdx = 0
   if not self.spark then
-    local gl = pool(self.grid, 1, function()
+    gridIdx = gridIdx + 1
+    local gl = pool(self.grid, gridIdx, function()
       local t = plot:CreateTexture(nil, "BACKGROUND"); t:SetColorTexture(1, 1, 1, 0.06); return t
     end)
+    gl:SetColorTexture(1, 1, 1, 0.06)
     gl:ClearAllPoints(); gl:SetPoint("LEFT", plot, "LEFT", 0, 0); gl:SetPoint("RIGHT", plot, "RIGHT", 0, 0); gl:SetHeight(1)
+  end
+  if window and window.hotfixT and tMax > tMin and window.hotfixT >= tMin and window.hotfixT <= tMax then
+    gridIdx = gridIdx + 1
+    local hx = (window.hotfixT - tMin) / (tMax - tMin) * w
+    local hc = (CT.THEME and CT.THEME.hotfix) or { 1, 0.784, 0.314, 0.65 }
+    local hl = pool(self.grid, gridIdx, function()
+      local t = plot:CreateTexture(nil, "BACKGROUND"); return t
+    end)
+    hl:SetColorTexture(hc[1], hc[2], hc[3], hc[4] or 0.65)
+    hl:ClearAllPoints(); hl:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", hx, 0); hl:SetSize(1, h)
   end
 
   -- A soft wider line under a sharper core line, so diagonals don't look stair-stepped.
@@ -298,7 +319,7 @@ function Graph:SetSeries(points, window)
     local x, y = xy(p)
     if full then ptX[i], ptY[i] = x, y end
     if i > 1 and plot.CreateLine then
-      local c = color(p)
+      local c = (window and window.color) or color(p)
       -- Sparks skip the glow line: half the Line widgets, still readable at 12 px tall.
       if not self.spark then
         drawSeg(self.glows, i - 1, glowT, c[1], c[2], c[3], 0.28, px, py, x, y, -1)
@@ -309,14 +330,14 @@ function Graph:SetSeries(points, window)
     -- Chunky square dots make the tiny sparkline look pixelated; only keep a dot
     -- when there's a single point (no line to show). Full graphs get a small dot
     -- on every real point (2.7.0) so you can see what the hover snaps to.
-    local showDot = (n == 1) or full
+    local showDot = (n == 1) or full or (window and window.endDot and i == n)
     if showDot then
-      local size = self.spark and 3 or (self.small and 3 or DOT_SIZE)
+      local size = (window and window.endDot and i == n) and 4 or (self.spark and 3 or (self.small and 3 or DOT_SIZE))
       local dot = pool(self.dots, i, function()
         local d = plot:CreateTexture(nil, "OVERLAY"); d:SetSize(size, size); return d
       end)
       dot:SetSize(size, size)
-      local c = color(p)
+      local c = (window and window.color) or color(p)
       dot:SetColorTexture(c[1], c[2], c[3], 1)
       dot:ClearAllPoints()
       dot:SetPoint("CENTER", plot, "BOTTOMLEFT", x, y)

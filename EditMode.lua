@@ -449,10 +449,7 @@ function EM:CreateDialog()
   d:RegisterForDrag("LeftButton")
   d:SetScript("OnDragStart", function(s) s:StartMoving() end)
   d:SetScript("OnDragStop", function(s) s:StopMovingOrSizing() end)
-  if d.SetBackdrop then
-    d:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-      tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-  end
+  CT.StyleOpaqueWindow(d)
   local title = d:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOP", d, "TOP", 0, -12)
   title:SetText(NAME)

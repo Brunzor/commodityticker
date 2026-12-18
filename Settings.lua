@@ -94,14 +94,10 @@ function S:Create()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", function(s) s:StartMoving() end)
   f:SetScript("OnDragStop", function(s) s:StopMovingOrSizing() end)
-  CT.StyleOpaqueWindow(f, {
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    edgeSize = 16, tile = true, tileSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-  })
+  CT.StyleOpaqueWindow(f)
   if UISpecialFrames then tinsert(UISpecialFrames, "CommodityTickerSettingsFrame") end -- Esc closes it
 
-  local title = text(f, "GameFontNormalLarge", "CommodityTicker settings")
+  local title = text(f, "GameFontNormalLarge", "|cff7aa2f7CommodityTicker|r settings")
   title:SetPoint("TOPLEFT", 16, -14)
   local ver = text(f, "GameFontDisableSmall", "v" .. CT.VERSION)
   ver:SetPoint("LEFT", title, "RIGHT", 8, 0)
@@ -109,8 +105,11 @@ function S:Create()
   close:SetPoint("TOPRIGHT", -4, -4)
   close:SetScript("OnClick", function() f:Hide() end)
   -- 2.8.0: Best farm right now (also /commodity farm)
-  self.farmBtn = button(f, "Best farm", 90)
+  self.farmBtn = button(f, "Best farm", 86)
   self.farmBtn:SetPoint("TOPRIGHT", -36, -12)
+  self.termBtn = button(f, "Terminal", 82)
+  self.termBtn:SetPoint("RIGHT", self.farmBtn, "LEFT", -6, 0)
+  self.termBtn:SetScript("OnClick", function() if ns.Terminal then ns.Terminal:Open() end end)
   self.farmBtn:SetScript("OnClick", function() if ns.Farm then ns.Farm:Open() end end)
   self.farmBtn:SetScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
@@ -275,8 +274,9 @@ function S:Create()
   list:SetSize(334, ROWS * 18 + 6)
   if list.SetBackdrop then
     list:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    list:SetBackdropColor(0, 0, 0, 0.35)
-    list:SetBackdropBorderColor(0.3, 0.3, 0.3, 0.8)
+    local T = CT.THEME
+    list:SetBackdropColor(T.pageBg[1], T.pageBg[2], T.pageBg[3], 1)
+    list:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
   end
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", function(_, delta) S:Scroll(-delta * 3) end)

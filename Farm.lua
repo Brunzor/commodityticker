@@ -247,9 +247,10 @@ end
 
 local function flat(b, w, h)
   if b.SetBackdrop then
+    local T = CT.THEME
     b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    b:SetBackdropColor(0.05, 0.08, 0.06, 0.9)
-    b:SetBackdropBorderColor(0.22, 0.6, 0.3, 0.6)
+    b:SetBackdropColor(T.btnBg[1], T.btnBg[2], T.btnBg[3], 1)
+    b:SetBackdropBorderColor(T.border[1], T.border[2], T.border[3], 1)
   end
   b:SetSize(w, h)
 end
@@ -273,14 +274,14 @@ function Farm:Create()
 
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", PAD, -10)
-  title:SetText("|cff33ff99CT|r  Best farm right now")
+  title:SetText("|cff7aa2f7CT|r  Best farm right now")
 
   local close = CreateFrame("Button", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
   flat(close, 18, 18)
   close:SetPoint("TOPRIGHT", -8, -8)
   local cx = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   cx:SetPoint("CENTER", 0, 1)
-  cx:SetText("|cff99eeaa×|r")
+  cx:SetText("|cff8b95a5x|r")
   close:SetScript("OnClick", function() f:Hide() end)
   self.closeBtn = close
 

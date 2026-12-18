@@ -47,7 +47,7 @@ from email.utils import formatdate, parsedate_to_datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import commodityticker_discord as discord
 
-FEED_SCRIPT_VERSION = "3.0.2"   # 3.0.2: 30-day history in feed_state; Feed.lua writes 30 days, downsampled
+FEED_SCRIPT_VERSION = "3.1.0"   # 3.1.0: record listing counts (lc, hl) alongside price and qty
                                  # 3.0.1: rewrite Feed.lua from the current snapshot when the watch list gains items
                                  # 3.0.0: Blizzard Game Data API instead of a third-party price page
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -326,10 +326,10 @@ def _name(v):
 
 # ------------------------------------------------------------------ prices
 def summarize(auctions, commodities=()):
-    """item id -> {min, market, qty} in copper per unit, from buyout (per-stack) and unit_price listings.
+    """item id -> {min, market, qty, lc} in copper per unit, from buyout (per-stack) and unit_price listings.
 
     Bid-only auctions are ignored (no buyout = no price). min is the cheapest unit,
-    qty the total listed units, market as described at MARKET_SHARE."""
+    qty the total listed units, lc the number of listings, market as described at MARKET_SHARE."""
     units = {}
     for a in auctions or ():
         buyout = a.get("buyout")
@@ -359,7 +359,7 @@ def summarize(auctions, commodities=()):
         est = sum(p * q for p, q in picked) / n
         kept = [(p, q) for p, q in picked if p <= est * OUTLIER_FACTOR] or picked
         market = int(round(sum(p * q for p, q in kept) / sum(q for _, q in kept)))
-        out[item] = {"min": lst[0][0], "market": market, "qty": total}
+        out[item] = {"min": lst[0][0], "market": market, "qty": total, "lc": len(lst)}
     return out
 
 
@@ -502,13 +502,25 @@ def downsample_for_feed(hist, updated):
 def history_string(hist, updated):
     """Earlier real points as 'minutesBefore:price:qty,...' (the current price is min/qty)."""
     earlier = downsample_for_feed(hist, updated)
-    return ",".join(f"{(updated - t) // 60}:{p}:{'' if q is None else q}" for t, p, q in earlier)
+    return ",".join(f"{(updated - row[0]) // 60}:{row[1]}:{'' if row[2] is None else row[2]}" for row in earlier)
+
+
+def listings_history_string(hist, updated):
+    """Earlier listing counts as 'minutesBefore:count,...' (omits legacy 3-element rows without counts)."""
+    earlier = downsample_for_feed(hist, updated)
+    return ",".join(
+        f"{(updated - row[0]) // 60}:{row[3]}"
+        for row in earlier
+        if len(row) >= 4 and row[3] is not None
+    )
 
 
 def item_line(item, v):
+    lc = f",lc={v['lc']}" if v.get("lc") is not None else ""
     prev = f",prevMin={v['prevMin']}" if v.get("prevMin") else ""
     h = f",h={lua_str(v['h'])}" if v.get("h") else ""
-    return f"[{item}]={{n={lua_str(v['name'])},min={v['min']},market={v['market']},qty={v['qty']}{prev}{h}}},"
+    hl = f",hl={lua_str(v['hl'])}" if v.get("hl") else ""
+    return f"[{item}]={{n={lua_str(v['name'])},min={v['min']},market={v['market']},qty={v['qty']}{lc}{prev}{h}{hl}}},"
 
 
 def write_feed(market, faction, label, url, updated, items, every_min, craft=None):
@@ -517,7 +529,7 @@ def write_feed(market, faction, label, url, updated, items, every_min, craft=Non
         "-- Written by tools/update_feed.py - do not edit. Data: Blizzard Game Data API (WoW Forever auction house).",
         "-- items: commodities only. craft: alchemy outputs up to skill 300 (potions, elixirs, flasks,",
         "-- Philosopher's Stone, ...) for flip pricing; the ticker never reads this table.",
-        "-- Personal use only. n=name, h=earlier points (minutes before 'updated':price:qty).",
+        "-- Personal use only. n=name, lc=listings, h=earlier points (minutes before 'updated':price:qty), hl=earlier listing counts.",
         "CommodityTickerFeed = {",
         f"  source = {lua_str('Blizzard API')}, market = {lua_str(market)}, faction = {lua_str(faction)},",
         f"  label = {lua_str(label or market)}, url = {lua_str(url)},",
@@ -597,8 +609,9 @@ def update(cfg, force=False, every_min=DEFAULT_EVERY, api=None):
             r["prevMin"] = p["prevMin"]
         hist = [h for h in p.get("hist", []) if h[0] >= cutoff]
         r["h"] = history_string(hist, updated)
+        r["hl"] = listings_history_string(hist, updated)
         if not hist or hist[-1][0] != updated:  # one real point per Blizzard snapshot
-            hist.append([updated, r["min"], r["qty"]])
+            hist.append([updated, r["min"], r["qty"], r.get("lc")])
         hist = hist[-HISTORY_POINTS:]
         dest[item] = r
         # History for commodities and craft is kept together; a reclassification

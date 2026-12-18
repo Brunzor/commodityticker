@@ -43,7 +43,7 @@ local DEFAULTS = {
   graphRange = 14,     -- lookup graph time window in days (1, 3, 7, 14 or 30)
   point = { "TOP", "TOP", 0, -95 }, -- below the top-centre HUD widgets, above error text and zone text
 }
-CT.VERSION = "2.9.2"
+CT.VERSION = "3.0.0"
 CT.DEFAULT_POINT = { "TOP", "TOP", 0, -95 }
 CT.OLD_DEFAULT_POINT = { "TOP", "TOP", 0, -4 }  -- 2.0.0 and HerbTicker: covered top-of-screen text
 
@@ -75,13 +75,78 @@ local function deepCopy(v, seen)
 end
 
 function CT.Print(msg)
-  print("|cff33ff99CommodityTicker|r: " .. tostring(msg))
+  print("|cff7aa2f7CommodityTicker|r: " .. tostring(msg))
 end
 
--- Solid, click-to-front chrome for lookup, best farm and settings, so stacked
--- windows never show through each other (2.8.10).
-CT.WINDOW_BG = { 0.02, 0.03, 0.03, 1 }
-CT.WINDOW_BORDER = { 0.15, 0.6, 0.25, 1 }
+-- Trading Terminal dark slate/obsidian palette (3.0.0).
+CT.THEME = {
+  pageBg       = { 0.027, 0.035, 0.051, 1 }, -- #07090d
+  panelBg      = { 0.047, 0.067, 0.094, 1 }, -- #0c1118
+  headerBg     = { 0.063, 0.090, 0.133, 1 }, -- #101722
+  oddRowBg     = { 0.051, 0.071, 0.102, 1 }, -- #0d121a
+  chipBg       = { 0.067, 0.090, 0.133, 1 }, -- #111722
+  chipActiveBg = { 0.055, 0.114, 0.090, 1 }, -- #0e1d17
+  border       = { 0.110, 0.145, 0.200, 1 }, -- #1c2533
+  divider      = { 0.082, 0.114, 0.161, 1 }, -- #151d29
+  iconBorder   = { 0.165, 0.208, 0.275, 1 }, -- #2a3546
+  chipBorder   = { 0.133, 0.173, 0.231, 1 }, -- #222c3b
+  chipActiveBd = { 0.180, 0.420, 0.290, 1 }, -- #2e6b4a
+  preBorder    = { 0.478, 0.353, 0.110, 1 }, -- #7a5a1c
+  btnBg        = { 0.067, 0.090, 0.133, 1 }, -- #111722
+  btnHoverBg   = { 0.102, 0.149, 0.216, 1 }, -- #1a2637
+  btnActiveBg  = { 0.090, 0.169, 0.278, 1 }, -- #172b47
+  btnActiveBd  = { 0.302, 0.608, 0.941, 1 }, -- #4d9bf0
+  btnDisBg     = { 0.047, 0.063, 0.086, 1 },
+  btnDisBd     = { 0.110, 0.145, 0.200, 1 },
+  trackBg      = { 0.090, 0.125, 0.173, 1 }, -- #17202c
+  barFill      = { 0.302, 0.608, 0.941, 1 }, -- #4d9bf0
+  barFillLo    = { 0.169, 0.373, 0.659, 1 }, -- #2b5fa8
+  accent       = { 0.478, 0.635, 0.969, 1 }, -- #7aa2f7
+  up           = { 0.294, 0.878, 0.557, 1 }, -- #4be08e
+  upBg         = { 0.065, 0.155, 0.115, 1 },
+  upBorder     = { 0.110, 0.330, 0.220, 1 },
+  down         = { 1.000, 0.420, 0.478, 1 }, -- #ff6b7a
+  downBg       = { 0.165, 0.082, 0.102, 1 },
+  downBorder   = { 0.360, 0.140, 0.175, 1 },
+  flat         = { 0.667, 0.702, 0.753, 1 }, -- #aab3c0
+  flatBg       = { 0.090, 0.110, 0.140, 1 },
+  flatBorder   = { 0.180, 0.210, 0.260, 1 },
+  hotfix       = { 1.000, 0.784, 0.314, 0.65 },
+  roleTank     = { 0.302, 0.608, 0.941, 1 }, -- #4d9bf0
+  roleDPS      = { 1.000, 0.478, 0.349, 1 }, -- #ff7a59
+  roleHealer   = { 0.239, 0.863, 0.518, 1 }, -- #3ddc84
+  text         = { 0.902, 0.918, 0.941, 1 }, -- #e6eaf0
+  title        = { 0.949, 0.961, 0.976, 1 }, -- #f2f5f9
+  muted        = { 0.545, 0.584, 0.647, 1 }, -- #8b95a5
+  dim          = { 0.435, 0.478, 0.541, 1 }, -- #6f7a8a
+  hex = {
+    accent  = "7aa2f7",
+    text    = "e6eaf0",
+    title   = "f2f5f9",
+    muted   = "8b95a5",
+    dim     = "6f7a8a",
+    header  = "7f8a9b",
+    up      = "4be08e",
+    down    = "ff6b7a",
+    flat    = "aab3c0",
+    gold    = "f5cf5b",
+    goldU   = "c9a53a",
+    silver  = "d8dde5",
+    silverU = "9aa3b1",
+    copper  = "d59a6a",
+    copperU = "a8744c",
+    pre     = "f0c36a",
+    now     = "6ee7a0",
+    tank    = "4d9bf0",
+    dps     = "ff7a59",
+    healer  = "3ddc84",
+  },
+}
+
+-- Solid, click-to-front chrome for lookup, best farm, settings and terminal, so
+-- stacked windows never show through each other (2.8.10; obsidian palette 3.0.0).
+CT.WINDOW_BG = CT.THEME.panelBg
+CT.WINDOW_BORDER = CT.THEME.border
 
 function CT.StyleOpaqueWindow(f, opts)
   if not f then return f end
@@ -183,6 +248,46 @@ function CT.JoinMoney(g, s, c)
   if s and s ~= "" then parts[#parts + 1] = s end
   if c and c ~= "" then parts[#parts + 1] = c end
   return table.concat(parts, " ")
+end
+
+-- Comma-grouped integer for supply/listing counts (e.g. 15,624).
+function CT.FormatCount(n)
+  if n == nil then return "-" end
+  local sign = n < 0 and "-" or ""
+  local s = tostring(floor(math.abs(n) + 0.5))
+  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+  return sign .. out
+end
+
+-- Trading Terminal coloured tabular g/s/c formatting (zero-padded s/c when higher
+-- denomination is present, e.g. 10g 20s 97c, 45s 08c).
+function CT.TerminalMoney(copper, signed)
+  if copper == nil then return "|cff6f7a8a-|r" end
+  local h = CT.THEME.hex
+  local v = floor(copper + (copper >= 0 and 0.5 or -0.5))
+  local prefix = ""
+  if v < 0 then
+    prefix = "-"
+    v = -v
+  elseif signed and v > 0 then
+    prefix = "+"
+  end
+  local g = floor(v / 10000)
+  local s = floor((v % 10000) / 100)
+  local c = v % 100
+  local parts = {}
+  if g > 0 then
+    parts[#parts + 1] = "|cff" .. h.gold .. CT.FormatCount(g) .. "|r|cff" .. h.goldU .. "g|r"
+  end
+  if s > 0 or g > 0 then
+    local sStr = g > 0 and format("%02d", s) or tostring(s)
+    parts[#parts + 1] = "|cff" .. h.silver .. sStr .. "|r|cff" .. h.silverU .. "s|r"
+  end
+  if c > 0 or (g == 0 and s == 0) or (g == 0) then
+    local cStr = (g > 0 or s > 0) and format("%02d", c) or tostring(c)
+    parts[#parts + 1] = "|cff" .. h.copper .. cStr .. "|r|cff" .. h.copperU .. "c|r"
+  end
+  return prefix .. table.concat(parts, " ")
 end
 
 function CT.Age(t)
@@ -390,7 +495,7 @@ function CT:CraftQuote(id)
   if not f or not f.min or f.min <= 0 then return nil end
   local feed = self:Feed()
   return {
-    price = f.min, prev = f.prevMin, market = f.market, qty = f.qty,
+    price = f.min, prev = f.prevMin, market = f.market, qty = f.qty, lc = f.lc,
     t = feed and feed.updated, src = "feed", none = (f.qty or 0) == 0, craft = true,
   }
 end
@@ -594,7 +699,47 @@ function CT:InvalidateSeriesCache(id)
     return
   end
   if self._seriesCache then self._seriesCache[id] = nil end
-  if self._feedPointsCache then self._feedPointsCache[id] = nil end
+  if self._feedPointsCache then
+    self._feedPointsCache[id] = nil
+    self._feedPointsCache["c:" .. tostring(id)] = nil
+  end
+end
+
+local function parseFeedEntry(feed, f)
+  local lcByDt
+  if type(f.hl) == "string" then
+    lcByDt = {}
+    for dt, lc in f.hl:gmatch("(%d+):(%d+)") do
+      lcByDt[tonumber(dt)] = tonumber(lc)
+    end
+  end
+  local out = {}
+  if type(f.h) == "string" then
+    for dt, p, q in f.h:gmatch("(%d+):(%d+):(%d*)") do
+      local dtn = tonumber(dt)
+      out[#out + 1] = {
+        t = feed.updated - dtn * 60,
+        p = tonumber(p),
+        q = tonumber(q),
+        lc = lcByDt and lcByDt[dtn] or nil,
+        s = "feed",
+      }
+    end
+  end
+  if f.min and f.min > 0 then
+    local have = false
+    for _, p in ipairs(out) do
+      if p.t == feed.updated then
+        have = true
+        if f.lc ~= nil then p.lc = f.lc end
+      end
+    end
+    if not have then
+      out[#out + 1] = { t = feed.updated, p = f.min, q = f.qty, lc = f.lc, s = "feed" }
+    end
+  end
+  table.sort(out, function(a, b) return a.t < b.t end)
+  return out
 end
 
 function CT:FeedPoints(id)
@@ -603,24 +748,43 @@ function CT:FeedPoints(id)
   if not f then return {} end
   local cache = self._feedPointsCache
   if cache and cache.updated == feed.updated and cache[id] then return cache[id] end
-  local out = {}
-  if type(f.h) == "string" then
-    for dt, p, q in f.h:gmatch("(%d+):(%d+):(%d*)") do
-      out[#out + 1] = { t = feed.updated - tonumber(dt) * 60, p = tonumber(p), q = tonumber(q), s = "feed" }
-    end
-  end
-  if f.min and f.min > 0 then
-    local have = false
-    for _, p in ipairs(out) do if p.t == feed.updated then have = true end end
-    if not have then out[#out + 1] = { t = feed.updated, p = f.min, q = f.qty, s = "feed" } end
-  end
-  table.sort(out, function(a, b) return a.t < b.t end)
+  local out = parseFeedEntry(feed, f)
   if not cache or cache.updated ~= feed.updated then
     cache = { updated = feed.updated }
     self._feedPointsCache = cache
   end
   cache[id] = out
   return out
+end
+
+function CT:CraftFeedPoints(id)
+  local feed = self:Feed()
+  local f = feed and feed.craft and feed.craft[id]
+  if not f then return {} end
+  local key = "c:" .. tostring(id)
+  local cache = self._feedPointsCache
+  if cache and cache.updated == feed.updated and cache[key] then return cache[key] end
+  local out = parseFeedEntry(feed, f)
+  if not cache or cache.updated ~= feed.updated then
+    cache = { updated = feed.updated }
+    self._feedPointsCache = cache
+  end
+  cache[key] = out
+  return out
+end
+
+function CT:AnyFeedEntry(id)
+  local feed = self:Feed()
+  if not feed then return nil, false end
+  if feed.items and feed.items[id] then return feed.items[id], false end
+  if feed.craft and feed.craft[id] then return feed.craft[id], true end
+  return nil, false
+end
+
+function CT:AnyFeedPoints(id)
+  local _, isCraft = self:AnyFeedEntry(id)
+  if isCraft then return self:CraftFeedPoints(id) end
+  return self:FeedPoints(id)
 end
 
 -- Copy the loaded feed's points into saved history for items you watch or track,
@@ -776,7 +940,7 @@ function CT:Quote(id)
     local f = feed.items[id]
     if f and (not best or not best.t or (feed.updated or 0) > best.t) then
       best = {
-        price = f.min, prev = f.prevMin, market = f.market, qty = f.qty,
+        price = f.min, prev = f.prevMin, market = f.market, qty = f.qty, lc = f.lc,
         t = feed.updated, src = "feed", none = (f.qty or 0) == 0,
       }
     end
@@ -1724,6 +1888,7 @@ function CT:Refresh()
   if ns.UI and ns.UI.ready then ns.UI:Rebuild() end
   if ns.Lookup and ns.Lookup.Update then ns.Lookup:Update() end
   if ns.Farm and ns.Farm.OnDataChanged then ns.Farm:OnDataChanged() end
+  if ns.Terminal and ns.Terminal.OnDataChanged then ns.Terminal:OnDataChanged() end
   self:EndPricePass()
   cpuMark("refresh", true)
 end
@@ -1771,6 +1936,7 @@ local HELP = {
   "/commodity settings  (or config, or right-click a ticker) - the settings window: tickers, lists, professions, look",
   "/commodity lookup <name, ID or shift-click>  (or /commodity l) - price check + graph (feed and Auctionator)",
   "/commodity graph <item>     - open the price-history graph for an item",
+  "/commodity terminal  (or term) - herb & consumables trading terminal (11 herbs, role consumables, flask margins)",
   "/commodity farm  (or farm list) - best farm right now: what you can gather, ranked by price x sell speed (estimate)",
   "/commodity track <item> || untrack <item> || tracked - keep items on the ticker (Auctionator + feed prices)",
   "Tickers: /commodity bars - list them; bar <n or name> - pick the ticker the commands below change; bar new <name>; bar rename <name>; bar delete",
@@ -1888,6 +2054,8 @@ function CT:Slash(msg)
       local id, err = self:CheckedItem(rest, "graph")
       if not id then CT.Print(err) else self.lookupID = id; if ns.Lookup then ns.Lookup:ShowItem(id) end end
     end
+  elseif cmd == "terminal" or cmd == "term" then
+    if ns.Terminal then ns.Terminal:Toggle() end
   elseif cmd == "farm" then
     if rest:lower():match("^list") or rest:lower():match("^print") then
       self:FarmPrint(tonumber(rest:match("(%d+)")) or 8)
