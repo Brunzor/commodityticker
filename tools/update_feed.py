@@ -47,7 +47,7 @@ from email.utils import formatdate, parsedate_to_datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import commodityticker_discord as discord
 
-FEED_SCRIPT_VERSION = "3.1.0"   # 3.1.0: record listing counts (lc, hl) alongside price and qty
+FEED_SCRIPT_VERSION = "3.1.1"   # 3.1.1: also record Imbued Vial (18256), the Forever flask reagent
                                  # 3.0.1: rewrite Feed.lua from the current snapshot when the watch list gains items
                                  # 3.0.0: Blizzard Game Data API instead of a third-party price page
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -126,7 +126,7 @@ ALCHEMY_OUTPUTS = frozenset({
 })
 # Essence of Air: a commodity (elemental) and a transmute product. Force it into
 # `items` even if Blizzard's item data gives it an unexpected class.
-EXTRA_COMMODITY_IDS = frozenset({7082})
+EXTRA_COMMODITY_IDS = frozenset({7082, 18256})  # 18256 Imbued Vial: reagent for the Forever "Natural" flasks
 
 
 class FeedError(Exception):

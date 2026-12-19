@@ -80,7 +80,9 @@ Terminal.ROLES = {
   },
 }
 
--- 11 Dec nerfed flask recipes
+-- Flask recipes, matching the herb & consumables infographic (herbdata.py FLASKS).
+-- Classic flasks use the 11 Dec nerfed reagent costs, except Petrification (still 30/10).
+-- Forever "Natural" flasks use Death Lotus + Imbued Vial.
 Terminal.FLASKS = {
   {
     id = 13512, name = "Flask of Supreme Power",
@@ -109,11 +111,66 @@ Terminal.FLASKS = {
       { id = 13423, qty = 6,  name = "Stonescale Oil" },
     },
   },
+  {
+    id = 274273, name = "Flask of Natural Accuracy",
+    recipe = {
+      { id = 248822, qty = 1,  name = "Death Lotus" },
+      { id = 248821, qty = 12, name = "Demonsage" },
+      { id = 13464,  qty = 9,  name = "Golden Sansam" },
+      { id = 18256,  qty = 1,  name = "Imbued Vial" },
+    },
+  },
+  {
+    id = 274274, name = "Flask of Natural Aggression",
+    recipe = {
+      { id = 248822, qty = 1,  name = "Death Lotus" },
+      { id = 248821, qty = 18, name = "Demonsage" },
+      { id = 13465,  qty = 6,  name = "Mountain Silversage" },
+      { id = 18256,  qty = 1,  name = "Imbued Vial" },
+    },
+  },
+  {
+    id = 274275, name = "Flask of Natural Precision",
+    recipe = {
+      { id = 248822, qty = 1,  name = "Death Lotus" },
+      { id = 248823, qty = 12, name = "Marefoil" },
+      { id = 13463,  qty = 9,  name = "Dreamfoil" },
+      { id = 18256,  qty = 1,  name = "Imbued Vial" },
+    },
+  },
+  {
+    id = 274276, name = "Flask of Natural Swiftness",
+    recipe = {
+      { id = 248822, qty = 1,  name = "Death Lotus" },
+      { id = 248823, qty = 18, name = "Marefoil" },
+      { id = 13467,  qty = 6,  name = "Icecap" },
+      { id = 18256,  qty = 1,  name = "Imbued Vial" },
+    },
+  },
+  {
+    id = 13513, name = "Flask of Chromatic Resistance",
+    recipe = {
+      { id = 13468, qty = 1,  name = "Black Lotus" },
+      { id = 8925,  qty = 1,  name = "Crystal Vial" },
+      { id = 13467, qty = 20, name = "Icecap" },
+      { id = 13465, qty = 6,  name = "Mountain Silversage" },
+    },
+  },
+  {
+    id = 13506, name = "Flask of Petrification",
+    recipe = {
+      { id = 13468, qty = 1,  name = "Black Lotus" },
+      { id = 8925,  qty = 1,  name = "Crystal Vial" },
+      { id = 13423, qty = 30, name = "Stonescale Oil" },
+      { id = 13465, qty = 10, name = "Mountain Silversage" },
+    },
+  },
 }
 
 Terminal.EXTRAS = {
   { id = 8925,  name = "Crystal Vial" },
   { id = 13423, name = "Stonescale Oil" },
+  { id = 18256, name = "Imbued Vial" },
 }
 
 ------------------------------------------------------------------------
@@ -801,25 +858,43 @@ function Terminal:Create()
   y = y - roleCardH - 16
 
   ----------------------------------------------------------------------
-  -- Section 3: Flask Craft Margins (3 side-by-side cards)
+  -- Section 3: Flask Craft Margins (3x3 grid: all 9 Forever flasks)
   ----------------------------------------------------------------------
   local flaskHdr = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   flaskHdr:SetPoint("TOPLEFT", 2, y)
-  flaskHdr:SetText("|cff" .. T.hex.accent .. "FLASK CRAFT MARGINS|r  |cff" .. T.hex.dim .. "11 Dec nerfed recipes · reagents at lowest AH price · profit = sale - 5% AH cut - reagents|r")
+  flaskHdr:SetText("|cff" .. T.hex.accent .. "FLASK CRAFT MARGINS|r  |cff" .. T.hex.dim .. "all 9 Forever flasks · current recipes · reagents at lowest AH price · profit = sale - 5% AH cut - reagents|r")
   y = y - 20
 
   local flaskCardH = 204
   self.flaskCards = {}
+  local flaskRows = math.ceil(#Terminal.FLASKS / 3)
   for fi, fdef in ipairs(Terminal.FLASKS) do
-    local cxCard = (fi - 1) * (CARD_W + CARD_GAP)
+    local col = (fi - 1) % 3
+    local rowi = math.floor((fi - 1) / 3)
+    local cxCard = col * (CARD_W + CARD_GAP)
     local card = makePanel(content, T.panelBg, T.border)
     card:SetSize(CARD_W, flaskCardH)
-    card:SetPoint("TOPLEFT", cxCard, y)
+    card:SetPoint("TOPLEFT", cxCard, y - rowi * (flaskCardH + CARD_GAP))
 
     local fn = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     fn:SetPoint("TOPLEFT", 12, -10)
     fn:SetText("|cff" .. T.hex.title .. fdef.name .. "|r")
+    fn:SetWidth(CARD_W - 24)
+    fn:SetJustifyH("LEFT")
+    fn:SetWordWrap(false)
     card.titleFS = fn
+
+    -- Clicking the flask name opens its detail chart in the docked Lookup panel.
+    local hit = CreateFrame("Button", nil, card)
+    hit:SetPoint("TOPLEFT", 4, -4)
+    hit:SetPoint("TOPRIGHT", -4, -4)
+    hit:SetHeight(24)
+    hit:RegisterForClicks("LeftButtonUp")
+    local hhl = hit:CreateTexture(nil, "HIGHLIGHT")
+    hhl:SetAllPoints(hit)
+    hhl:SetColorTexture(1, 1, 1, 0.05)
+    hit:SetScript("OnClick", function() self:SelectItem(fdef.id, true) end)
+    card.headerBtn = hit
 
     card.brkRows = {}
     for bi = 1, #fdef.recipe do
@@ -877,7 +952,7 @@ function Terminal:Create()
     self.flaskCards[fi] = card
   end
 
-  y = y - flaskCardH - 10
+  y = y - flaskRows * flaskCardH - (flaskRows - 1) * CARD_GAP - 10
 
   local extrasFS = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   extrasFS:SetPoint("TOPLEFT", 2, y)
@@ -1005,8 +1080,8 @@ function Terminal:Update()
       local b = m.breakdown[bi]
       if b then
         brow.left:SetText("|cff" .. T.hex.muted .. b.qty .. "x " .. b.name .. "|r")
-        brow.mid:SetText(b.unit and ("|cff" .. T.hex.dim .. CT.PlainMoney(b.unit) .. " ea|r") or "|cff6f7a8a-|r")
-        brow.right:SetText(b.total and ("|cff" .. T.hex.muted .. CT.PlainMoney(b.total) .. "|r") or "|cff6f7a8a-|r")
+        brow.mid:SetText(b.unit and ("|cff" .. T.hex.dim .. CT.PlainMoney(b.unit) .. " ea|r") or "|cff6f7a8a–|r")
+        brow.right:SetText(b.total and ("|cff" .. T.hex.muted .. CT.PlainMoney(b.total) .. "|r") or "|cff6f7a8a–|r")
       end
     end
     card.costFS:SetText(CT.TerminalMoney(m.cost))
@@ -1026,7 +1101,7 @@ function Terminal:Update()
       local mStr = m.marginPct and (" (" .. Terminal.FormatPct(m.marginPct) .. ")") or ""
       card.profitVal:SetText("|cff" .. phex .. sign .. CT.PlainMoney(abs(m.profit)) .. mStr .. "|r")
     else
-      card.profitVal:SetText("|cff" .. T.hex.dim .. "n/a|r")
+      card.profitVal:SetText("|cff" .. T.hex.dim .. "No AH data yet|r")
     end
   end
 
@@ -1034,8 +1109,8 @@ function Terminal:Update()
   local bits = {}
   for _, ex in ipairs(Terminal.EXTRAS) do
     local entry = CT:AnyFeedEntry(ex.id)
-    local pStr = entry and CT.PlainMoney(entry.min) or "-"
-    local uStr = entry and (CT.FormatCount(entry.qty) .. " units") or "-"
+    local pStr = entry and CT.PlainMoney(entry.min) or "–"
+    local uStr = entry and (CT.FormatCount(entry.qty) .. " units") or "–"
     bits[#bits + 1] = ex.name .. " |cff" .. T.hex.text .. pStr .. "|r · " .. uStr
   end
   self.extrasFS:SetText("|cff" .. T.hex.muted .. "Reagent extras:  " .. table.concat(bits, "    |    ") .. "|r")
@@ -1065,6 +1140,12 @@ function Terminal:PaintSelection()
         local c = (sel and row.def.id == sel) and T.rowSelectedBg or row.baseBg
         row.bg:SetColorTexture(c[1], c[2], c[3], 1)
       end
+    end
+  end
+  for _, card in ipairs(self.flaskCards or {}) do
+    if card.SetBackdropBorderColor then
+      local c = (sel and card.def.id == sel) and T.accent or T.border
+      card:SetBackdropBorderColor(c[1], c[2], c[3], 1)
     end
   end
 end

@@ -140,3 +140,19 @@ ns.HIGH_LEVEL = {
   { id = 14047,  name = "Runecloth" },
   { id = 14256,  name = "Felcloth" },
 }
+
+-- 3.0.4: crafted flasks (feed.craft) and flask reagents that may be missing from the feed.
+-- Known by name/ID for Lookup and Terminal even before a feed snapshot lists them.
+-- Read-only craft items: never added to the ticker lists.
+ns.CRAFT_NAMES = {
+  [13510] = "Flask of the Titans",
+  [13511] = "Flask of Distilled Wisdom",
+  [13512] = "Flask of Supreme Power",
+  [13513] = "Flask of Chromatic Resistance",
+  [13506] = "Flask of Petrification",
+  [274273] = "Flask of Natural Accuracy",
+  [274274] = "Flask of Natural Aggression",
+  [274275] = "Flask of Natural Precision",
+  [274276] = "Flask of Natural Swiftness",
+  [18256] = "Imbued Vial",
+}

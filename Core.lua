@@ -43,7 +43,7 @@ local DEFAULTS = {
   graphRange = 14,     -- lookup graph time window in days (1, 3, 7, 14 or 30)
   point = { "TOP", "TOP", 0, -95 }, -- below the top-centre HUD widgets, above error text and zone text
 }
-CT.VERSION = "3.0.3"
+CT.VERSION = "3.0.4"
 CT.DEFAULT_POINT = { "TOP", "TOP", 0, -95 }
 CT.OLD_DEFAULT_POINT = { "TOP", "TOP", 0, -4 }  -- 2.0.0 and HerbTicker: covered top-of-screen text
 
@@ -829,6 +829,7 @@ function CT:ItemName(id, fallback)
   if e then return e.name end
   local pn = self:ProfessionDataName(id)
   if pn then return pn end
+  if ns.CRAFT_NAMES and ns.CRAFT_NAMES[id] then return ns.CRAFT_NAMES[id] end
   local s = self.db and self.db.settings
   if s and (s.tracked[id] or s.extra[id]) then return s.tracked[id] or s.extra[id] end
   if s and s.bars then
@@ -861,8 +862,12 @@ function CT:ResolveItem(text)
   for cid, name in pairs(self.db.settings.extra) do consider(cid, name) end
   for b = 2, self:NumBars() do for cid, name in pairs(self:BarItems(b)) do consider(cid, name) end end
   for cid, name in pairs(ns.PROF_DATA and ns.PROF_DATA.names or {}) do consider(cid, name) end
+  for cid, name in pairs(ns.CRAFT_NAMES or {}) do consider(cid, name) end
   local feed = self:RawFeed()
-  if feed then for cid, f in pairs(feed.items) do consider(cid, f.n) end end
+  if feed then
+    for cid, f in pairs(feed.items) do consider(cid, f.n) end
+    for cid, f in pairs(feed.craft or {}) do consider(cid, f.n) end
+  end
   if exact then return exact[1], exact[2] end
   if #partial == 1 then return partial[1][1], partial[1][2] end
   if #partial > 1 then
@@ -1916,6 +1921,15 @@ end
 -- One-off price check from the feed and Auctionator. Never queries the AH.
 function CT:Lookup(text, quiet)
   local id, nameOrErr = self:CheckedItem(text, "look up")
+  if not id then
+    -- 3.0.4: crafted flasks are not commodities, but Lookup may still show their feed price/graph.
+    local rid = self:ResolveItem(text)
+    if rid and ns.CRAFT_NAMES and ns.CRAFT_NAMES[rid] then
+      self.lookupID = rid
+      if ns.Lookup then ns.Lookup:ShowItem(rid, nil, true) end
+      return rid, true
+    end
+  end
   if not id then
     CT.Print(nameOrErr)
     if ns.Lookup then ns.Lookup:ShowError(nameOrErr) end
